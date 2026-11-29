@@ -8,6 +8,13 @@ export default defineConfig({
     artifactTemplate: '{{name}}-{{browser}}{{modeSuffix}}.zip',
     sourcesTemplate: '{{name}}-sources{{modeSuffix}}.zip',
   },
+  hooks: {
+    'build:manifestGenerated': (wxt, manifest) => {
+      if (wxt.config.browser === 'firefox' && manifest.sidebar_action) {
+        manifest.sidebar_action.open_at_install = false;
+      }
+    },
+  },
   manifest: (env) => ({
     name: 'JobFoundry',
     description: 'Capture job postings in your browser and push them to your JobFoundry server.',
@@ -35,6 +42,7 @@ export default defineConfig({
           sidebar_action: {
             default_panel: 'sidepanel.html',
             default_title: 'JobFoundry Sidebar',
+            open_at_install: false,
             default_icon: {
               16: 'icons/icon-16.png',
               32: 'icons/icon-32.png',
@@ -52,12 +60,19 @@ export default defineConfig({
       ...(env.browser === 'firefox' ? [] : ['sidePanel']),
     ],
     commands: {
+      _execute_action: {
+        suggested_key: {
+          default: 'Alt+Shift+J',
+          mac: 'Alt+Shift+J',
+        },
+        description: 'Open JobFoundry popup',
+      },
       ...(env.browser === 'firefox'
         ? {
             _execute_sidebar_action: {
               suggested_key: {
-                default: 'Ctrl+Shift+S',
-                mac: 'Command+Shift+S',
+                default: 'Alt+Shift+S',
+                mac: 'Alt+Shift+S',
               },
               description: 'Open Side Panel',
             },
@@ -65,12 +80,29 @@ export default defineConfig({
         : {
             'open-side-panel': {
               suggested_key: {
-                default: 'Ctrl+Shift+S',
-                mac: 'Command+Shift+S',
+                default: 'Alt+Shift+S',
+                mac: 'Alt+Shift+S',
               },
               description: 'Open Side Panel',
             },
           }),
+      'capture-active-tab': {
+        suggested_key: {
+          default: 'Alt+Shift+C',
+          mac: 'Alt+Shift+C',
+        },
+        description: 'Capture current page job posting',
+      },
+      'search-boards-now': {
+        suggested_key: {
+          default: 'Alt+Shift+F',
+          mac: 'Alt+Shift+F',
+        },
+        description: 'Search job boards now',
+      },
+      'scan-now': {
+        description: 'Scan portals now',
+      },
     },
     host_permissions: ['<all_urls>'],
     options_ui: {

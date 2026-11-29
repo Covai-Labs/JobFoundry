@@ -109,8 +109,29 @@ export default defineBackground(() => {
     }
   };
 
+  const syncSidePanelBehavior = async () => {
+    try {
+      if (api?.sidePanel?.setPanelBehavior) {
+        await api.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+      }
+    } catch {
+      // ignore if sidePanel.setPanelBehavior is unavailable
+    }
+  };
+
+  void syncSidePanelBehavior();
+
+  if (api?.runtime?.onStartup?.addListener) {
+    api.runtime.onStartup.addListener(() => {
+      void syncSidePanelBehavior();
+    });
+  }
+
   if (api?.runtime?.onInstalled?.addListener) {
-    api.runtime.onInstalled.addListener(syncAlarms);
+    api.runtime.onInstalled.addListener(() => {
+      void syncSidePanelBehavior();
+      void syncAlarms();
+    });
   }
 
   api.alarms?.onAlarm?.addListener(async (alarm: any) => {
@@ -140,20 +161,154 @@ export default defineBackground(() => {
     }
   });
 
+  const getActiveTab = async () => {
+    const focusedTabs = await (api.tabs?.query({ active: true, lastFocusedWindow: true }) ?? []);
+    if (focusedTabs?.[0]?.id) return focusedTabs[0];
+    const currentTabs = await (api.tabs?.query({ active: true, currentWindow: true }) ?? []);
+    return currentTabs?.[0];
+  };
+
+  const showTabToast = async (
+    message: string,
+    type: 'info' | 'success' | 'error' = 'success',
+    tabId?: number
+  ) => {
+    try {
+      if (!api.scripting?.executeScript) return;
+      const targetTab =
+        tabId !== undefined
+          ? await api.tabs?.get(tabId).catch(() => undefined)
+          : await getActiveTab();
+      const resolvedTabId = tabId ?? targetTab?.id;
+      const tabUrl = targetTab?.url;
+      if (resolvedTabId === undefined) return;
+      if (typeof tabUrl === 'string' && !/^https?:\/\//i.test(tabUrl)) return;
+
+      await api.scripting.executeScript({
+        target: { tabId: resolvedTabId },
+        args: [message, type],
+        func: (msg: string, toastType: string) => {
+          if (typeof document === 'undefined') return;
+          if (typeof window !== 'undefined' && window.self !== window.top) return;
+          const root = document.body || document.documentElement;
+          if (!root) return;
+
+          const existing = document.getElementById('jobfoundry-toast');
+          if (existing) existing.remove();
+
+          const toast = document.createElement('div');
+          toast.id = 'jobfoundry-toast';
+          toast.textContent = msg;
+          Object.assign(toast.style, {
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: '2147483647',
+            padding: '10px 16px',
+            backgroundColor: toastType === 'error' ? '#ef4444' : '#0f172a',
+            color: '#ffffff',
+            fontSize: '13px',
+            fontWeight: '500',
+            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            borderRadius: '8px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1)',
+            backdropFilter: 'blur(8px)',
+            opacity: '0',
+            transform: 'translateY(-8px)',
+            transition: 'opacity 0.2s ease, transform 0.2s ease',
+            pointerEvents: 'none',
+          });
+
+          root.appendChild(toast);
+          if (typeof requestAnimationFrame !== 'undefined') {
+            requestAnimationFrame(() => {
+              toast.style.opacity = '1';
+              toast.style.transform = 'translateY(0)';
+            });
+          } else {
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateY(0)';
+          }
+
+          setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(-8px)';
+            setTimeout(() => {
+              if (toast.parentNode) toast.remove();
+            }, 250);
+          }, 2800);
+        },
+      });
+    } catch {
+      // Ignore toast injection failures on restricted pages or closed tabs
+    }
+  };
+
   api.commands?.onCommand?.addListener(async (command: string) => {
-    if (command === 'open-side-panel') {
-      try {
-        const tabs = await api.tabs?.query({ active: true, currentWindow: true });
-        const tabId = tabs?.[0]?.id;
-        const windowId = tabs?.[0]?.windowId;
+    try {
+      const tab = await getActiveTab();
+      const tabId = tab?.id;
+      const windowId = tab?.windowId;
+
+      if (command === 'open-side-panel') {
         if (api?.sidePanel?.open && windowId !== undefined) {
           await api.sidePanel.open({ windowId, tabId });
         } else if (api?.sidebarAction?.open) {
           await api.sidebarAction.open();
         }
-      } catch {
-        // ignore command errors
+        return;
       }
+
+      if (command === 'capture-active-tab') {
+        void showTabToast('🎯 Capturing job from current page...', 'info', tabId);
+        const res: any = await executeCaptureActiveTab(tabId);
+        if (res?.ok) {
+          const title = res.job?.title ? `: ${res.job.title}` : '';
+          await showTabToast(`✓ Captured job${title}`, 'success', tabId);
+        } else {
+          await showTabToast(
+            `⚠️ Capture failed: ${res?.error || 'No job detected'}`,
+            'error',
+            tabId
+          );
+        }
+        return;
+      }
+
+      if (command === 'search-boards-now') {
+        void showTabToast('🔍 Searching job boards...', 'info', tabId);
+        const res: any = await executeSearchBoardsNow();
+        if (res?.ok) {
+          await showTabToast(
+            `✓ Search complete: ${res.newIngested ?? 0} new job(s) ingested`,
+            'success',
+            tabId
+          );
+        } else {
+          await showTabToast(
+            `⚠️ ${res?.errors?.[0] || res?.error || 'Search failed'}`,
+            'error',
+            tabId
+          );
+        }
+        return;
+      }
+
+      if (command === 'scan-now') {
+        void showTabToast('🚀 Scanning portals...', 'info', tabId);
+        const res: any = await executeScanNow();
+        if (res?.ok) {
+          await showTabToast(
+            `✓ Scan complete: ${res.scanned ?? 0} job(s) queued`,
+            'success',
+            tabId
+          );
+        } else {
+          await showTabToast(`⚠️ ${res?.error || 'Scan failed'}`, 'error', tabId);
+        }
+      }
+    } catch {
+      // ignore command errors
     }
   });
 
@@ -462,7 +617,7 @@ export default defineBackground(() => {
     }
   };
 
-  onMessage('popup:scanNow', async () => {
+  const executeScanNow = async () => {
     try {
       const prep = await prepareOperation('scan', 'Scanning 38 portal feeds...');
       if (!prep.ok) return prep;
@@ -491,9 +646,9 @@ export default defineBackground(() => {
       });
       return { ok: false, error: err?.message ?? String(err) };
     }
-  });
+  };
 
-  onMessage('popup:searchBoardsNow', async () => {
+  const executeSearchBoardsNow = async () => {
     try {
       const prep = await prepareOperation('search', 'Searching job boards...');
       if (!prep.ok) return prep;
@@ -535,14 +690,14 @@ export default defineBackground(() => {
       });
       return { ok: false, error: err?.message ?? String(err) };
     }
-  });
+  };
 
-  onMessage('popup:captureActiveTab', async ({ data }) => {
+  const executeCaptureActiveTab = async (requestedTabId?: number) => {
     try {
       let activeTab: any;
-      if (typeof data?.tabId === 'number') {
+      if (typeof requestedTabId === 'number') {
         try {
-          activeTab = await api.tabs?.get(data.tabId);
+          activeTab = await api.tabs?.get(requestedTabId);
         } catch {}
       }
       if (!activeTab?.id) {
@@ -858,7 +1013,7 @@ export default defineBackground(() => {
                   const clone = root.cloneNode(true);
                   clone
                     .querySelectorAll(
-                      'script, style, nav, header, footer, noscript, svg, button, form, iframe'
+                      'script, style, nav, header, footer, noscript, svg, button, form, iframe, #jobfoundry-toast'
                     )
                     .forEach((el) => el.remove());
                   description = jdHtmlToText(
@@ -948,7 +1103,11 @@ export default defineBackground(() => {
     } catch (err: any) {
       return { ok: false, error: err?.message ?? String(err) };
     }
-  });
+  };
+
+  onMessage('popup:scanNow', async () => executeScanNow());
+  onMessage('popup:searchBoardsNow', async () => executeSearchBoardsNow());
+  onMessage('popup:captureActiveTab', async ({ data }) => executeCaptureActiveTab(data?.tabId));
 
   onMessage('content:jobsDiscovered', async ({ data }) => {
     try {
