@@ -4,6 +4,13 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.12.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.11.1...v0.12.0) (2026-11-29)
+
+
+### Features
+
+* **extension:** disable sidebar auto-open, add shortcuts with toasts, fix release zip links ([#249](https://github.com/Covai-Labs/JobFoundry/issues/249)) ([0ac529d](https://github.com/Covai-Labs/JobFoundry/commit/0ac529d082631b8946c276ec0a16504fbaa5dc12))
+
 ## [0.11.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.11.0...v0.11.1) (2026-11-27)
 
 
