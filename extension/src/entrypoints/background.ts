@@ -175,7 +175,10 @@ export default defineBackground(() => {
   ) => {
     try {
       if (!api.scripting?.executeScript) return;
-      const targetTab = tabId !== undefined ? await api.tabs?.get(tabId).catch(() => undefined) : await getActiveTab();
+      const targetTab =
+        tabId !== undefined
+          ? await api.tabs?.get(tabId).catch(() => undefined)
+          : await getActiveTab();
       const resolvedTabId = tabId ?? targetTab?.id;
       const tabUrl = targetTab?.url;
       if (resolvedTabId === undefined) return;
@@ -263,7 +266,11 @@ export default defineBackground(() => {
           const title = res.job?.title ? `: ${res.job.title}` : '';
           await showTabToast(`✓ Captured job${title}`, 'success', tabId);
         } else {
-          await showTabToast(`⚠️ Capture failed: ${res?.error || 'No job detected'}`, 'error', tabId);
+          await showTabToast(
+            `⚠️ Capture failed: ${res?.error || 'No job detected'}`,
+            'error',
+            tabId
+          );
         }
         return;
       }
@@ -1006,7 +1013,7 @@ export default defineBackground(() => {
                   const clone = root.cloneNode(true);
                   clone
                     .querySelectorAll(
-                      'script, style, nav, header, footer, noscript, svg, button, form, iframe'
+                      'script, style, nav, header, footer, noscript, svg, button, form, iframe, #jobfoundry-toast'
                     )
                     .forEach((el) => el.remove());
                   description = jdHtmlToText(

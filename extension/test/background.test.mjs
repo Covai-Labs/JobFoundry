@@ -183,7 +183,9 @@ test('background URL routing ignores hostname text in credentials, paths, and qu
 
     await commandListener('capture-active-tab');
     assert.ok(toastMessages.some((t) => t.message.includes('Capturing job')));
-    assert.ok(toastMessages.some((t) => t.type === 'error' && t.message.includes('Capture failed')));
+    assert.ok(
+      toastMessages.some((t) => t.type === 'error' && t.message.includes('Capture failed'))
+    );
   } finally {
     if (hadBrowser) globalThis.browser = previousBrowser;
     else delete globalThis.browser;
