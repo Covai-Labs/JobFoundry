@@ -22,10 +22,14 @@ test('processDiscoveredJobs validates required jobs array', async () => {
 
 test('background URL routing ignores hostname text in credentials, paths, and queries', async () => {
   let rootMessageListener;
+  let commandListener;
   let mode = 'auto-connect';
   let captureResult;
   const executedTabIds = [];
-  const activeTab = { id: 10, url: 'https://news.example.com/', title: 'News' };
+  const panelBehaviorCalls = [];
+  const sidePanelOpenCalls = [];
+  const toastMessages = [];
+  const activeTab = { id: 10, windowId: 7, url: 'https://news.example.com/', title: 'News' };
   const allTabs = [
     { id: 1, url: 'https://jobfoundry@evil.example/', title: 'Sign in' },
     { id: 2, url: 'https://evil.example/?next=https://covai.org', title: 'Redirect' },
@@ -42,15 +46,31 @@ test('background URL routing ignores hostname text in credentials, paths, and qu
   const browser = {
     storage: {
       sync: storageArea,
+      local: storageArea,
       onChanged: { addListener() {} },
     },
     alarms: {
       async create() {},
       onAlarm: { addListener() {} },
     },
-    commands: { onCommand: { addListener() {} } },
+    sidePanel: {
+      async setPanelBehavior(opts) {
+        panelBehaviorCalls.push(opts);
+      },
+      async open(opts) {
+        sidePanelOpenCalls.push(opts);
+      },
+    },
+    commands: {
+      onCommand: {
+        addListener(fn) {
+          commandListener = fn;
+        },
+      },
+    },
     runtime: {
       onInstalled: { addListener() {} },
+      onStartup: { addListener() {} },
       onMessage: {
         addListener(listener) {
           rootMessageListener = listener;
@@ -62,9 +82,21 @@ test('background URL routing ignores hostname text in credentials, paths, and qu
       async query(query) {
         return query.active ? [activeTab] : allTabs;
       },
+      async get(id) {
+        return id === activeTab.id ? activeTab : undefined;
+      },
     },
     scripting: {
-      async executeScript({ target, func }) {
+      async executeScript({ target, func, args }) {
+        if (
+          Array.isArray(args) &&
+          args.length === 2 &&
+          typeof args[0] === 'string' &&
+          ['info', 'success', 'error'].includes(args[1])
+        ) {
+          toastMessages.push({ message: args[0], type: args[1] });
+          return [{ result: undefined }];
+        }
         executedTabIds.push(target.tabId);
         if (mode === 'auto-connect') {
           return [
@@ -141,6 +173,17 @@ test('background URL routing ignores hostname text in credentials, paths, and qu
     assert.match(captureResponse.res.error, /not configured/);
     assert.equal(captureResult[0].source, 'web');
     assert.equal(captureResult[0].url, 'https://linkedin.com.evil.example/jobs/1');
+
+    // Verify sidePanel.setPanelBehavior({ openPanelOnActionClick: false }) and command shortcuts + toasts
+    assert.deepEqual(panelBehaviorCalls, [{ openPanelOnActionClick: false }]);
+    assert.equal(typeof commandListener, 'function');
+
+    await commandListener('open-side-panel');
+    assert.deepEqual(sidePanelOpenCalls, [{ windowId: 7, tabId: 10 }]);
+
+    await commandListener('capture-active-tab');
+    assert.ok(toastMessages.some((t) => t.message.includes('Capturing job')));
+    assert.ok(toastMessages.some((t) => t.type === 'error' && t.message.includes('Capture failed')));
   } finally {
     if (hadBrowser) globalThis.browser = previousBrowser;
     else delete globalThis.browser;

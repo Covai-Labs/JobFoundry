@@ -42,7 +42,16 @@ test('chrome manifest is MV3 with action, side_panel, and permissions', () => {
   assert.ok(manifest.permissions.includes('storage'));
   assert.ok(manifest.permissions.includes('alarms'));
   assert.ok(manifest.permissions.includes('sidePanel'));
+  assert.ok(manifest.commands?._execute_action);
+  assert.equal(manifest.commands._execute_action.suggested_key?.default, 'Alt+Shift+J');
   assert.ok(manifest.commands?.['open-side-panel']);
+  assert.equal(manifest.commands['open-side-panel'].suggested_key?.default, 'Alt+Shift+S');
+  assert.ok(manifest.commands?.['capture-active-tab']);
+  assert.equal(manifest.commands['capture-active-tab'].suggested_key?.default, 'Alt+Shift+C');
+  assert.ok(manifest.commands?.['search-boards-now']);
+  assert.equal(manifest.commands['search-boards-now'].suggested_key?.default, 'Alt+Shift+F');
+  assert.ok(manifest.commands?.['scan-now']);
+  assert.equal(manifest.commands['scan-now'].suggested_key, undefined);
 });
 
 test('firefox manifest is MV3 with sidebar_action, commands, and valid permissions', () => {
@@ -53,12 +62,22 @@ test('firefox manifest is MV3 with sidebar_action, commands, and valid permissio
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.action.default_popup, 'popup.html');
   assert.equal(manifest.sidebar_action?.default_panel, 'sidepanel.html');
+  assert.equal(manifest.sidebar_action?.open_at_install, false);
   assert.equal(
     manifest.permissions.includes('sidePanel'),
     false,
     'Firefox must not include Chrome-only sidePanel permission'
   );
+  assert.ok(manifest.commands?._execute_action);
+  assert.equal(manifest.commands._execute_action.suggested_key?.default, 'Alt+Shift+J');
   assert.ok(manifest.commands?._execute_sidebar_action);
+  assert.equal(manifest.commands._execute_sidebar_action.suggested_key?.default, 'Alt+Shift+S');
+  assert.ok(manifest.commands?.['capture-active-tab']);
+  assert.equal(manifest.commands['capture-active-tab'].suggested_key?.default, 'Alt+Shift+C');
+  assert.ok(manifest.commands?.['search-boards-now']);
+  assert.equal(manifest.commands['search-boards-now'].suggested_key?.default, 'Alt+Shift+F');
+  assert.ok(manifest.commands?.['scan-now']);
+  assert.equal(manifest.commands['scan-now'].suggested_key, undefined);
   assert.ok(manifest.browser_specific_settings?.gecko?.id);
 });
 
