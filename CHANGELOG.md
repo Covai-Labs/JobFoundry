@@ -4,6 +4,13 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.12.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.12.0...v0.12.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* resolve custom connection API key when fetching models ([#252](https://github.com/Covai-Labs/JobFoundry/issues/252)) ([990ced0](https://github.com/Covai-Labs/JobFoundry/commit/990ced02b60a92c2b257fd25f309873a1d3694a1))
+
 ## [0.12.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.11.1...v0.12.0) (2026-11-29)
 
 
