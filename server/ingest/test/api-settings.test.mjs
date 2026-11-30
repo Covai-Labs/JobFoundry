@@ -187,7 +187,9 @@ test('POST /api/v1/settings/fetch-models retrieves models and caches results', a
     if (req.url === '/auth-required/v1/models') {
       if (req.headers.authorization !== 'Bearer sk-custom-conn-secret') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: 'Authentication Error, No api key passed in.' } }));
+        res.end(
+          JSON.stringify({ error: { message: 'Authentication Error, No api key passed in.' } })
+        );
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -333,8 +335,6 @@ test('POST /api/v1/settings/fetch-models retrieves models and caches results', a
       payload: {
         feature: 'gateway',
         connectionId: createdConn.id,
-        provider: 'openai',
-        apiBase: authMockBase,
       },
     });
     assert.equal(connFetchResp.statusCode, 200);

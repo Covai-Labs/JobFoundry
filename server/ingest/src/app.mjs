@@ -1180,7 +1180,7 @@ export function buildApp({
     db,
     rawFeature,
     userId,
-    { connectionId, provider, apiKey, apiBase }
+    { connectionId, provider, apiKey, apiBase, logger }
   ) {
     const resolved = resolveFeatureLlmConfig(db, rawFeature, { userId });
 
@@ -1189,7 +1189,12 @@ export function buildApp({
     if (effectiveConnId) {
       try {
         targetConn = getConnection(db, effectiveConnId, { userId, includeSecret: true });
-      } catch {}
+      } catch (err) {
+        logger?.warn?.({ err, effectiveConnId }, 'Failed to load LLM connection for fetch-models');
+      }
+      if (connectionId && !targetConn) {
+        return { connectionNotFound: true };
+      }
     }
 
     const hasExplicitKey = Boolean(apiKey && !apiKey.includes('••••'));
@@ -1198,18 +1203,16 @@ export function buildApp({
         ? targetConn.id.replace('conn_builtin_', '')
         : targetConn.apiType
       : '';
-    const requestScoped = Boolean(apiKey || provider || apiBase);
+    const requestScoped = Boolean(hasExplicitKey || provider || apiBase);
     const effectiveProvider =
       (connectionId ? connProvider : null) ||
       (requestScoped
         ? provider || resolved.provider || ''
         : connProvider || resolved.provider || '');
     const explicitBase =
-      (connectionId ? normalizeApiBase(targetConn?.baseUrl) : '') ||
+      normalizeApiBase(targetConn?.baseUrl) ||
       normalizeApiBase(apiBase) ||
-      (requestScoped
-        ? defaultBaseForProvider(effectiveProvider)
-        : normalizeApiBase(targetConn?.baseUrl) || resolved.apiBase) ||
+      (requestScoped ? defaultBaseForProvider(effectiveProvider) : resolved.apiBase) ||
       '';
     const directBase = explicitBase || defaultBaseForProvider(effectiveProvider);
 
@@ -1283,12 +1286,21 @@ export function buildApp({
         return reply.code(400).send({ success: false, error: 'invalid feature' });
       }
 
-      const { effectiveProvider, directBase, effectiveKey } = resolveModelsQueryConfig(
-        db,
-        rawFeature,
-        userId,
-        { connectionId, provider, apiKey, apiBase }
-      );
+      const { connectionNotFound, effectiveProvider, directBase, effectiveKey } =
+        resolveModelsQueryConfig(db, rawFeature, userId, {
+          connectionId,
+          provider,
+          apiKey,
+          apiBase,
+          logger: request.log,
+        });
+      if (connectionNotFound) {
+        return reply.code(404).send({
+          success: false,
+          error: `Connection not found: ${connectionId}`,
+          models: [],
+        });
+      }
 
       // Check user-isolated in-memory cache
       const cacheKey = `${userId}|${rawFeature}|${effectiveProvider}|${directBase}`;

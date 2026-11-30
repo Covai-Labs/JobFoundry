@@ -2566,7 +2566,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                             handleFetchModels(
                               'gateway',
                               gatewayEffectiveProvider,
-                              newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                              activeGatewayConn
+                                ? newDefaultKey.trim()
+                                : newDefaultKey.trim() || formSettings.default_llm_api_key || '',
                               gatewayEffectiveBase || '',
                               formSettings.default_llm_model,
                               activeGatewayConn?.id
@@ -2886,7 +2888,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           handleFetchModels(
                             'scorer',
                             gatewayEffectiveProvider,
-                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            activeGatewayConn
+                              ? newDefaultKey.trim()
+                              : newDefaultKey.trim() || formSettings.default_llm_api_key || '',
                             gatewayEffectiveBase || '',
                             formSettings.scorer_model,
                             activeGatewayConn?.id
@@ -3097,7 +3101,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                                 handleFetchModels(
                                   'scorer',
                                   scorerEffectiveProvider,
-                                  newScorerKey.trim() || formSettings.scorer_api_key || '',
+                                  scorerEffectiveConn
+                                    ? newScorerKey.trim()
+                                    : newScorerKey.trim() || formSettings.scorer_api_key || '',
                                   scorerEffectiveBase || '',
                                   formSettings.scorer_model,
                                   scorerEffectiveConn?.id
@@ -3275,7 +3281,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           handleFetchModels(
                             'tailor',
                             gatewayEffectiveProvider,
-                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            activeGatewayConn
+                              ? newDefaultKey.trim()
+                              : newDefaultKey.trim() || formSettings.default_llm_api_key || '',
                             gatewayEffectiveBase || '',
                             formSettings.tailor_model,
                             activeGatewayConn?.id
@@ -3477,7 +3485,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                                 handleFetchModels(
                                   'tailor',
                                   tailorEffectiveProvider,
-                                  newTailorKey.trim() || formSettings.tailor_api_key || '',
+                                  tailorEffectiveConn
+                                    ? newTailorKey.trim()
+                                    : newTailorKey.trim() || formSettings.tailor_api_key || '',
                                   tailorEffectiveBase || '',
                                   formSettings.tailor_model,
                                   tailorEffectiveConn?.id
@@ -4301,7 +4311,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           handleFetchModels(
                             'copilot',
                             gatewayEffectiveProvider,
-                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            activeGatewayConn
+                              ? newDefaultKey.trim()
+                              : newDefaultKey.trim() || formSettings.default_llm_api_key || '',
                             gatewayEffectiveBase || '',
                             formSettings.copilot_model,
                             activeGatewayConn?.id
@@ -4486,7 +4498,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                             handleFetchModels(
                               'copilot',
                               copilotEffectiveProvider,
-                              newCopilotKey.trim() || formSettings.copilot_api_key || '',
+                              copilotEffectiveConn
+                                ? newCopilotKey.trim()
+                                : newCopilotKey.trim() || formSettings.copilot_api_key || '',
                               copilotEffectiveBase || '',
                               formSettings.copilot_model,
                               copilotEffectiveConn?.id
