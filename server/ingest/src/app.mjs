@@ -1176,14 +1176,41 @@ export function buildApp({
   const modelsCache = new Map();
   const MODELS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
-  function resolveModelsQueryConfig(db, rawFeature, userId, { provider, apiKey, apiBase }) {
+  function resolveModelsQueryConfig(
+    db,
+    rawFeature,
+    userId,
+    { connectionId, provider, apiKey, apiBase, logger }
+  ) {
     const resolved = resolveFeatureLlmConfig(db, rawFeature, { userId });
+
+    let targetConn = null;
+    const effectiveConnId = connectionId || (!provider && !apiBase ? resolved.connectionId : null);
+    if (effectiveConnId) {
+      try {
+        targetConn = getConnection(db, effectiveConnId, { userId, includeSecret: true });
+      } catch (err) {
+        logger?.warn?.({ err, effectiveConnId }, 'Failed to load LLM connection for fetch-models');
+      }
+      if (connectionId && !targetConn) {
+        return { connectionNotFound: true };
+      }
+    }
+
     const hasExplicitKey = Boolean(apiKey && !apiKey.includes('••••'));
-    const requestScoped = Boolean(apiKey || provider || apiBase);
-    const effectiveProvider = requestScoped
-      ? provider || resolved.provider || ''
-      : resolved.provider || provider || '';
+    const connProvider = targetConn
+      ? targetConn.isBuiltIn
+        ? targetConn.id.replace('conn_builtin_', '')
+        : targetConn.apiType
+      : '';
+    const requestScoped = Boolean(hasExplicitKey || provider || apiBase);
+    const effectiveProvider =
+      (connectionId ? connProvider : null) ||
+      (requestScoped
+        ? provider || resolved.provider || ''
+        : connProvider || resolved.provider || '');
     const explicitBase =
+      normalizeApiBase(targetConn?.baseUrl) ||
       normalizeApiBase(apiBase) ||
       (requestScoped ? defaultBaseForProvider(effectiveProvider) : resolved.apiBase) ||
       '';
@@ -1192,6 +1219,8 @@ export function buildApp({
     let effectiveKey = '';
     if (hasExplicitKey) {
       effectiveKey = apiKey;
+    } else if (targetConn?.apiKey) {
+      effectiveKey = targetConn.apiKey;
     } else if (
       resolved.provider === effectiveProvider &&
       (!explicitBase || explicitBase === resolved.apiBase)
@@ -1245,18 +1274,33 @@ export function buildApp({
       if (!checkRateLimit(request, reply, 30)) return;
       if (!authenticate(request, reply)) return;
       const userId = request.user.id;
-      const { provider, apiKey, apiBase, feature: rawFeature = 'gateway' } = request.body || {};
+      const {
+        connectionId,
+        provider,
+        apiKey,
+        apiBase,
+        feature: rawFeature = 'gateway',
+      } = request.body || {};
       const ALLOWED_FEATURES = new Set(['gateway', 'scorer', 'tailor', 'copilot']);
       if (!ALLOWED_FEATURES.has(rawFeature)) {
         return reply.code(400).send({ success: false, error: 'invalid feature' });
       }
 
-      const { effectiveProvider, directBase, effectiveKey } = resolveModelsQueryConfig(
-        db,
-        rawFeature,
-        userId,
-        { provider, apiKey, apiBase }
-      );
+      const { connectionNotFound, effectiveProvider, directBase, effectiveKey } =
+        resolveModelsQueryConfig(db, rawFeature, userId, {
+          connectionId,
+          provider,
+          apiKey,
+          apiBase,
+          logger: request.log,
+        });
+      if (connectionNotFound) {
+        return reply.code(404).send({
+          success: false,
+          error: `Connection not found: ${connectionId}`,
+          models: [],
+        });
+      }
 
       // Check user-isolated in-memory cache
       const cacheKey = `${userId}|${rawFeature}|${effectiveProvider}|${directBase}`;

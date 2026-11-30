@@ -278,7 +278,11 @@ describe('SettingsPage', () => {
 
     await waitFor(() => {
       expect(fetchModelsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ feature: 'scorer', provider: 'deepseek' })
+        expect.objectContaining({
+          feature: 'scorer',
+          provider: 'deepseek',
+          connectionId: 'conn_builtin_deepseek',
+        })
       );
     });
 
