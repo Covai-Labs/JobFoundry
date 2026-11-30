@@ -1705,7 +1705,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
     provider: string,
     apiKey: string,
     apiBase: string,
-    model?: string
+    model?: string,
+    connectionId?: string
   ) => {
     setFetchingModelsFeature(feature);
     try {
@@ -1715,6 +1716,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
         apiKey,
         apiBase,
         model,
+        connectionId,
       });
       if (res.success && res.models && res.models.length > 0) {
         setFetchedModelsMap((prev) => ({
@@ -2563,10 +2565,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           onFetch={() =>
                             handleFetchModels(
                               'gateway',
-                              selectedDefaultProvider,
-                              formSettings.default_llm_api_key || '',
-                              formSettings.default_llm_api_base || '',
-                              formSettings.default_llm_model
+                              gatewayEffectiveProvider,
+                              newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                              gatewayEffectiveBase || '',
+                              formSettings.default_llm_model,
+                              activeGatewayConn?.id
                             )
                           }
                           helpText="This model is used across AI Fit Scorer, Resume Tailoring, and Copilot by default."
@@ -2882,10 +2885,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                         onFetchModels={() =>
                           handleFetchModels(
                             'scorer',
-                            selectedDefaultProvider,
-                            formSettings.default_llm_api_key || '',
-                            formSettings.default_llm_api_base || '',
-                            formSettings.scorer_model
+                            gatewayEffectiveProvider,
+                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            gatewayEffectiveBase || '',
+                            formSettings.scorer_model,
+                            activeGatewayConn?.id
                           )
                         }
                         isFetching={fetchingModelsFeature === 'scorer'}
@@ -3092,10 +3096,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                               onFetch={() =>
                                 handleFetchModels(
                                   'scorer',
-                                  selectedScorerProvider,
-                                  formSettings.scorer_api_key || '',
-                                  formSettings.scorer_api_base || '',
-                                  formSettings.scorer_model
+                                  scorerEffectiveProvider,
+                                  newScorerKey.trim() || formSettings.scorer_api_key || '',
+                                  scorerEffectiveBase || '',
+                                  formSettings.scorer_model,
+                                  scorerEffectiveConn?.id
                                 )
                               }
                               helpText="LiteLLM supports 2,500+ models. Select from fetched models, suggestions, or type any valid model identifier."
@@ -3269,10 +3274,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                         onFetchModels={() =>
                           handleFetchModels(
                             'tailor',
-                            selectedDefaultProvider,
-                            formSettings.default_llm_api_key || '',
-                            formSettings.default_llm_api_base || '',
-                            formSettings.tailor_model
+                            gatewayEffectiveProvider,
+                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            gatewayEffectiveBase || '',
+                            formSettings.tailor_model,
+                            activeGatewayConn?.id
                           )
                         }
                         isFetching={fetchingModelsFeature === 'tailor'}
@@ -3470,10 +3476,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                               onFetch={() =>
                                 handleFetchModels(
                                   'tailor',
-                                  selectedTailorProvider,
-                                  formSettings.tailor_api_key || '',
-                                  formSettings.tailor_api_base || '',
-                                  formSettings.tailor_model
+                                  tailorEffectiveProvider,
+                                  newTailorKey.trim() || formSettings.tailor_api_key || '',
+                                  tailorEffectiveBase || '',
+                                  formSettings.tailor_model,
+                                  tailorEffectiveConn?.id
                                 )
                               }
                               helpText="Thinking and reasoning models ensure truthful adherence to your candidate facts and job keywords."
@@ -4293,10 +4300,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                         onFetchModels={() =>
                           handleFetchModels(
                             'copilot',
-                            selectedDefaultProvider,
-                            formSettings.default_llm_api_key || '',
-                            formSettings.default_llm_api_base || '',
-                            formSettings.copilot_model
+                            gatewayEffectiveProvider,
+                            newDefaultKey.trim() || formSettings.default_llm_api_key || '',
+                            gatewayEffectiveBase || '',
+                            formSettings.copilot_model,
+                            activeGatewayConn?.id
                           )
                         }
                         isFetching={fetchingModelsFeature === 'copilot'}
@@ -4477,10 +4485,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           onFetch={() =>
                             handleFetchModels(
                               'copilot',
-                              selectedCopilotProvider,
-                              formSettings.copilot_api_key || '',
-                              formSettings.copilot_api_base || '',
-                              formSettings.copilot_model
+                              copilotEffectiveProvider,
+                              newCopilotKey.trim() || formSettings.copilot_api_key || '',
+                              copilotEffectiveBase || '',
+                              formSettings.copilot_model,
+                              copilotEffectiveConn?.id
                             )
                           }
                           helpText="Conversational and reasoning models generate natural, contextual outreach messages."

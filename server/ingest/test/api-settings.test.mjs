@@ -184,6 +184,23 @@ test('POST /api/v1/settings/fetch-models retrieves models and caches results', a
 
   // Mock OpenAI-compatible server
   const server = http.createServer((req, res) => {
+    if (req.url === '/auth-required/v1/models') {
+      if (req.headers.authorization !== 'Bearer sk-custom-conn-secret') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Authentication Error, No api key passed in.' } }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          data: [
+            { id: 'custom-model-1', name: 'Custom Model 1' },
+            { id: 'custom-model-2', name: 'Custom Model 2' },
+          ],
+        })
+      );
+      return;
+    }
     if (req.url === '/v1/models') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
@@ -292,6 +309,38 @@ test('POST /api/v1/settings/fetch-models retrieves models and caches results', a
     assert.equal(differentKeyResp.statusCode, 200);
     const diffData = JSON.parse(differentKeyResp.payload);
     assert.equal(diffData.cached, false);
+
+    // 7. Custom connection resolves its stored API key and baseUrl via connectionId
+    const authMockBase = `http://127.0.0.1:${port}/auth-required/v1`;
+    const createConnResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/settings/connections',
+      headers: { authorization: 'Bearer test-api-key' },
+      payload: {
+        name: 'my litellm',
+        apiType: 'openai',
+        baseUrl: authMockBase,
+        apiKey: 'sk-custom-conn-secret',
+      },
+    });
+    assert.equal(createConnResp.statusCode, 201);
+    const createdConn = JSON.parse(createConnResp.payload).connection;
+
+    const connFetchResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/settings/fetch-models',
+      headers: { authorization: 'Bearer test-api-key' },
+      payload: {
+        feature: 'gateway',
+        connectionId: createdConn.id,
+        provider: 'openai',
+        apiBase: authMockBase,
+      },
+    });
+    assert.equal(connFetchResp.statusCode, 200);
+    const connFetchData = JSON.parse(connFetchResp.payload);
+    assert.equal(connFetchData.success, true);
+    assert.equal(connFetchData.models.length, 2);
   } finally {
     if (prevAllowed === undefined) delete process.env.ALLOWED_LLM_BASES;
     else process.env.ALLOWED_LLM_BASES = prevAllowed;

@@ -799,6 +799,7 @@ export class ApiClient {
     apiKey?: string;
     apiBase?: string;
     provider?: string;
+    connectionId?: string;
     feature?: 'gateway' | 'scorer' | 'tailor' | 'copilot';
   }): Promise<FetchModelsResponse> {
     return this.request<FetchModelsResponse>('/api/v1/settings/fetch-models', {

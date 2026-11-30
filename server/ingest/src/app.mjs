@@ -1176,22 +1176,48 @@ export function buildApp({
   const modelsCache = new Map();
   const MODELS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
-  function resolveModelsQueryConfig(db, rawFeature, userId, { provider, apiKey, apiBase }) {
+  function resolveModelsQueryConfig(
+    db,
+    rawFeature,
+    userId,
+    { connectionId, provider, apiKey, apiBase }
+  ) {
     const resolved = resolveFeatureLlmConfig(db, rawFeature, { userId });
+
+    let targetConn = null;
+    const effectiveConnId = connectionId || (!provider && !apiBase ? resolved.connectionId : null);
+    if (effectiveConnId) {
+      try {
+        targetConn = getConnection(db, effectiveConnId, { userId, includeSecret: true });
+      } catch {}
+    }
+
     const hasExplicitKey = Boolean(apiKey && !apiKey.includes('••••'));
+    const connProvider = targetConn
+      ? targetConn.isBuiltIn
+        ? targetConn.id.replace('conn_builtin_', '')
+        : targetConn.apiType
+      : '';
     const requestScoped = Boolean(apiKey || provider || apiBase);
-    const effectiveProvider = requestScoped
-      ? provider || resolved.provider || ''
-      : resolved.provider || provider || '';
+    const effectiveProvider =
+      (connectionId ? connProvider : null) ||
+      (requestScoped
+        ? provider || resolved.provider || ''
+        : connProvider || resolved.provider || '');
     const explicitBase =
+      (connectionId ? normalizeApiBase(targetConn?.baseUrl) : '') ||
       normalizeApiBase(apiBase) ||
-      (requestScoped ? defaultBaseForProvider(effectiveProvider) : resolved.apiBase) ||
+      (requestScoped
+        ? defaultBaseForProvider(effectiveProvider)
+        : normalizeApiBase(targetConn?.baseUrl) || resolved.apiBase) ||
       '';
     const directBase = explicitBase || defaultBaseForProvider(effectiveProvider);
 
     let effectiveKey = '';
     if (hasExplicitKey) {
       effectiveKey = apiKey;
+    } else if (targetConn?.apiKey) {
+      effectiveKey = targetConn.apiKey;
     } else if (
       resolved.provider === effectiveProvider &&
       (!explicitBase || explicitBase === resolved.apiBase)
@@ -1245,7 +1271,13 @@ export function buildApp({
       if (!checkRateLimit(request, reply, 30)) return;
       if (!authenticate(request, reply)) return;
       const userId = request.user.id;
-      const { provider, apiKey, apiBase, feature: rawFeature = 'gateway' } = request.body || {};
+      const {
+        connectionId,
+        provider,
+        apiKey,
+        apiBase,
+        feature: rawFeature = 'gateway',
+      } = request.body || {};
       const ALLOWED_FEATURES = new Set(['gateway', 'scorer', 'tailor', 'copilot']);
       if (!ALLOWED_FEATURES.has(rawFeature)) {
         return reply.code(400).send({ success: false, error: 'invalid feature' });
@@ -1255,7 +1287,7 @@ export function buildApp({
         db,
         rawFeature,
         userId,
-        { provider, apiKey, apiBase }
+        { connectionId, provider, apiKey, apiBase }
       );
 
       // Check user-isolated in-memory cache
