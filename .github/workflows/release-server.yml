@@ -242,3 +242,42 @@ jobs:
             -f message="release: bump jobfoundry to $TAG" \
             -f content="$CONTENT" \
             -f sha="$FORMULA_SHA"
+
+  publish-openforge:
+    name: Publish Server Bundles to OpenForge FRS
+    needs: [build-appimage, build-macos-tarballs, package-windows-msix]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download AppImage artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: jobfoundry-appimage
+          path: dist-openforge/
+
+      - name: Download macOS tarball artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: jobfoundry-macos-darwin-arm64
+          path: dist-openforge/
+
+      - name: Download Windows MSIX artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: jobfoundry-windows-msix
+          path: dist-openforge/
+
+      - name: Publish server bundles to OpenForge FRS
+        env:
+          OPENFORGE_ACCESS_KEY: ${{ secrets.OPENFORGE_ACCESS_KEY }}
+          OPENFORGE_PROJECT_ID: '5782'
+          OPENFORGE_PACKAGE_NAME: 'jobfoundry'
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          python3 .github/scripts/publish-openforge-frs.py dist-openforge/*
