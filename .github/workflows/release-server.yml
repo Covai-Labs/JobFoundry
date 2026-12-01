@@ -280,4 +280,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
+          (
+            cd dist-openforge
+            sha256sum *.AppImage *.tar.gz *.msix > SHA256SUMS.txt 2>/dev/null || true
+          )
           python3 .github/scripts/publish-openforge-frs.py dist-openforge/*
