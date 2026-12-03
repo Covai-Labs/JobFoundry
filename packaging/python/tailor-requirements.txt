@@ -171,7 +171,7 @@ langchain-protocol==0.0.22
     # via
     #   langchain-core
     #   langgraph-sdk
-langfuse==5.2.0
+langfuse==5.3.0
     # via resume-ops-api (server/tailor/pyproject.toml)
 langgraph==1.2.24
     # via resume-ops-api (server/tailor/pyproject.toml)
