@@ -78,8 +78,8 @@ describe('ThemePreviewGallery', () => {
   it('describes a theme that is no longer in the curated catalog', () => {
     render(
       <ThemePreviewGallery
-        activeTheme="jsonresume-theme-folio-concise"
-        selectedTheme="jsonresume-theme-folio-concise"
+        activeTheme="jsonresume-theme-custom-legacy"
+        selectedTheme="jsonresume-theme-custom-legacy"
         onSelectTheme={vi.fn()}
         onSetDefaultTheme={vi.fn()}
         previewPdfUrl={null}
@@ -88,5 +88,23 @@ describe('ThemePreviewGallery', () => {
 
     expect(screen.getAllByText(/Legacy/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/no longer part of the curated gallery/i)).toBeInTheDocument();
+  });
+
+  it('toggles between Single Page and Multi-Page layout modes', () => {
+    const onPageModeChange = vi.fn();
+    render(
+      <ThemePreviewGallery
+        activeTheme="jsonresume-theme-folio"
+        selectedTheme="jsonresume-theme-folio"
+        onSelectTheme={vi.fn()}
+        onSetDefaultTheme={vi.fn()}
+        previewPdfUrl={null}
+        pageMode="single"
+        onPageModeChange={onPageModeChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-Page' }));
+    expect(onPageModeChange).toHaveBeenCalledWith('multi');
   });
 });

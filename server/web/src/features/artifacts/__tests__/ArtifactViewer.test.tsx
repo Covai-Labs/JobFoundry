@@ -104,7 +104,7 @@ describe('ArtifactViewer & buildDownloadFilename', () => {
       fireEvent.click(pdfBtn);
 
       await waitFor(() => {
-        expect(api.downloadPdf).toHaveBeenCalledWith('job-123', 'folio');
+        expect(api.downloadPdf).toHaveBeenCalledWith('job-123');
         expect(appendChildSpy).toHaveBeenCalled();
         expect(removeChildSpy).toHaveBeenCalled();
       });
@@ -126,7 +126,7 @@ describe('ArtifactViewer & buildDownloadFilename', () => {
       fireEvent.click(previewBtn);
 
       await waitFor(() => {
-        expect(api.downloadPdf).toHaveBeenCalledWith('job-123', 'folio');
+        expect(api.downloadPdf).toHaveBeenCalledWith('job-123');
         expect(createObjectURLSpy).toHaveBeenCalled();
         expect(screen.getByTitle('PDF Preview')).toBeInTheDocument();
         expect(screen.getByText('Hide Preview')).toBeInTheDocument();

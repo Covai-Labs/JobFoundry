@@ -208,6 +208,11 @@ export const SETTINGS_METADATA = {
     default: 'jsonresume-theme-folio',
     type: 'string',
   },
+  tailor_page_mode: {
+    env: 'DEFAULT_PAGE_MODE',
+    default: 'single',
+    type: 'string',
+  },
   tailor_timeout_seconds: {
     env: 'TAILOR_TIMEOUT_SECONDS',
     default: 900,
@@ -823,6 +828,12 @@ export function updateSettings(db, newValues = {}, userId = null, { isAdmin = tr
         const num = Number(val);
         if (isNaN(num) || num < 0 || num > 100) {
           throw new Error('scorer_threshold must be a number between 0 and 100');
+        }
+      }
+
+      if (key === 'tailor_page_mode') {
+        if (val !== 'single' && val !== 'multi') {
+          throw new Error("tailor_page_mode must be 'single' or 'multi'");
         }
       }
 

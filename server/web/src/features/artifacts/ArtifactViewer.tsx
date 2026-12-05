@@ -80,7 +80,7 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({ jobId, job }) =>
     setDownloading('pdf');
     setError(null);
     try {
-      const blob = await api.downloadPdf(jobId, 'folio');
+      const blob = await api.downloadPdf(jobId);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -106,7 +106,7 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({ jobId, job }) =>
     setDownloading('preview');
     setError(null);
     try {
-      const blob = await api.downloadPdf(jobId, 'folio');
+      const blob = await api.downloadPdf(jobId);
       if (requestId !== previewRequestRef.current) return;
       const url = window.URL.createObjectURL(blob);
       setPreviewUrl(url);

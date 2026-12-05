@@ -95,7 +95,8 @@ describe('ResumeManager', () => {
     await waitFor(() => {
       expect(previewSpy).toHaveBeenCalledWith(
         'jsonresume-theme-jake-technical',
-        expect.objectContaining({ basics: expect.objectContaining({ name: 'Alex Mercer' }) })
+        expect.objectContaining({ basics: expect.objectContaining({ name: 'Alex Mercer' }) }),
+        'single'
       );
     });
 

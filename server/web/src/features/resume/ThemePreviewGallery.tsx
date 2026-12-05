@@ -15,6 +15,8 @@ export interface ThemePreviewGalleryProps {
   onRetryPreview?: () => void;
   onDownloadPdf?: (_slug: string) => void;
   isSavingDefault?: boolean;
+  pageMode?: 'single' | 'multi';
+  onPageModeChange?: (_mode: 'single' | 'multi') => void;
 }
 
 export const ThemePreviewGallery: React.FC<ThemePreviewGalleryProps> = ({
@@ -28,6 +30,8 @@ export const ThemePreviewGallery: React.FC<ThemePreviewGalleryProps> = ({
   onRetryPreview,
   onDownloadPdf,
   isSavingDefault = false,
+  pageMode = 'single',
+  onPageModeChange,
 }) => {
   const [filterCategory, setFilterCategory] = useState<string>('All');
 
@@ -297,7 +301,49 @@ export const ThemePreviewGallery: React.FC<ThemePreviewGalleryProps> = ({
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {onPageModeChange && (
+              <div
+                role="group"
+                aria-label="Page layout mode"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '2px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'var(--btn-secondary-bg)',
+                }}
+              >
+                {(['single', 'multi'] as const).map((mode) => {
+                  const isModeActive = pageMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={isModeActive}
+                      onClick={() => {
+                        if (mode !== pageMode) onPageModeChange(mode);
+                      }}
+                      style={{
+                        fontSize: '0.75rem',
+                        padding: '0.25rem 0.6rem',
+                        borderRadius: 'calc(var(--radius-md) - 2px)',
+                        border: 'none',
+                        cursor: 'pointer',
+                        backgroundColor: isModeActive ? 'var(--accent-primary)' : 'transparent',
+                        color: isModeActive ? '#ffffff' : 'var(--text-secondary)',
+                        fontWeight: isModeActive ? 600 : 400,
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {mode === 'single' ? 'Single Page' : 'Multi-Page'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {!isDefault ? (
               <button
                 type="button"
