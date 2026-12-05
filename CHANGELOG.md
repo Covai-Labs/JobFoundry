@@ -4,6 +4,19 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.13.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.12.1...v0.13.0) (2026-12-05)
+
+
+### Features
+
+* **tailor:** use cvnt for single-page PDFs, drop folio-concise, bump folio to 2.0.0 ([#261](https://github.com/Covai-Labs/JobFoundry/issues/261)) ([eb9a060](https://github.com/Covai-Labs/JobFoundry/commit/eb9a060450cae0c19160b456fad8868d5a40fef1))
+
+
+### Bug Fixes
+
+* **ci:** address OpenForge mirror & FRS review findings ([#257](https://github.com/Covai-Labs/JobFoundry/issues/257)) ([ec3d0db](https://github.com/Covai-Labs/JobFoundry/commit/ec3d0db21b48a0f4f7c366941a686e5e884f96ff))
+* **deps:** update all dependencies ([#254](https://github.com/Covai-Labs/JobFoundry/issues/254)) ([5dff277](https://github.com/Covai-Labs/JobFoundry/commit/5dff277be977bad64ad1aadf88a42cc6f490cd79))
+
 ## [0.12.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.12.0...v0.12.1) (2026-11-30)
 
 
