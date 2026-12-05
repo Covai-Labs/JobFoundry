@@ -153,28 +153,13 @@ async def process_unscored_user_jobs(
                             trace_config=trace_config,
                             trace_metadata={"user_id": user_id, "job_id": job_id, "feature": "tailor"},
                         )
-                        concise_res = await tailor_bridge.tailor(
-                            job=job_dict,
-                            master_resume=resume,
-                            theme="jsonresume-theme-folio-concise",
-                            model=tailor_llm.get("model"),
-                            api_key=tailor_llm.get("api_key"),
-                            api_base=tailor_llm.get("api_base"),
-                            custom_instructions=custom_instructions,
-                            trace_config=trace_config,
-                            trace_metadata={"user_id": user_id, "job_id": job_id, "feature": "tailor_concise"},
-                        )
-
                         if tailor_res and tailor_res.status == "completed":
-                            pdf_concise_b64 = concise_res.pdf_base64 if concise_res else None
-
                             if artifact_manager:
                                 artifact_manager.save_artifacts(
                                     job_id=job_id,
                                     user_id=user_id,
                                     resume=tailor_res.resume,
                                     pdf_base64=tailor_res.pdf_base64,
-                                    pdf_concise_base64=pdf_concise_b64,
                                     plain_text=tailor_res.plain_text,
                                 )
 
@@ -313,24 +298,13 @@ async def process_unscored_jobs(
                             trace_metadata={"job_id": job_id, "feature": "tailor"},
                         )
 
-                        concise_res = await tailor_bridge.tailor(
-                            job=job,
-                            master_resume=master_resume,
-                            theme="jsonresume-theme-folio-concise",
-                            trace_config=trace_config,
-                            trace_metadata={"job_id": job_id, "feature": "tailor_concise"},
-                        )
-
                         if tailor_res and tailor_res.status == "completed":
-                            pdf_concise_b64 = concise_res.pdf_base64 if concise_res else None
-
                             if artifact_manager:
                                 artifact_manager.save_artifacts(
                                     job_id=job_id,
                                     user_id="legacy-admin",
                                     resume=tailor_res.resume,
                                     pdf_base64=tailor_res.pdf_base64,
-                                    pdf_concise_base64=pdf_concise_b64,
                                     plain_text=tailor_res.plain_text,
                                 )
 

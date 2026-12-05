@@ -6,13 +6,10 @@ from pathlib import Path
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Single source of truth for `ALLOWED_THEMES`. The web gallery
-# (`server/web/src/features/resume/themeCatalog.ts`) renders the 14 curated
-# themes; `jsonresume-theme-folio-concise` is retired from that gallery but
-# stays allow-listed so profiles that already selected it keep rendering.
+# Single source of truth for `ALLOWED_THEMES`. Matches the 14 curated themes in
+# `server/web/src/features/resume/themeCatalog.ts`.
 DEFAULT_ALLOWED_THEMES: tuple[str, ...] = (
     "jsonresume-theme-folio",
-    "jsonresume-theme-folio-concise",
     "jsonresume-theme-stackoverflow",
     "jsonresume-theme-pro",
     "jsonresume-theme-harvard-classic",

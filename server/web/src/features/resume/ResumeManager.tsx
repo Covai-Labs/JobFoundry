@@ -131,6 +131,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   // Theme states
   const [activeTheme, setActiveTheme] = useState<string>('jsonresume-theme-folio');
   const [selectedTheme, setSelectedTheme] = useState<string>('jsonresume-theme-folio');
+  const [pageMode, setPageMode] = useState<'single' | 'multi'>('single');
   const [savingDefaultTheme, setSavingDefaultTheme] = useState<boolean>(false);
 
   // Theme preview states (blob URLs, because the PDF is fetched with an
@@ -139,7 +140,9 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
-  const previewBlob = useRef<{ theme: string; blob: Blob } | null>(null);
+  const previewBlob = useRef<{ theme: string; pageMode: 'single' | 'multi'; blob: Blob } | null>(
+    null
+  );
 
   // AI Raw Resume Converter states
   const [showAiConvertModal, setShowAiConvertModal] = useState<boolean>(false);
@@ -234,6 +237,10 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
           setActiveTheme(theme);
           setSelectedTheme(theme);
         }
+        const mode = s.settings.tailor_page_mode;
+        if (mode === 'single' || mode === 'multi') {
+          setPageMode(mode);
+        }
       })
       .catch(() => {
         // Ignore settings load errors on initial mount
@@ -241,15 +248,15 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   }, []);
 
   const loadThemePreview = useCallback(
-    async (themeSlug: string) => {
+    async (themeSlug: string, mode: 'single' | 'multi' = pageMode) => {
       setPreviewLoading(true);
       setPreviewError(null);
       try {
-        const blob = await api.getMasterResumePreviewPdf(themeSlug, parsedResume);
+        const blob = await api.getMasterResumePreviewPdf(themeSlug, parsedResume, mode);
         const url = window.URL.createObjectURL(blob);
         if (previewObjectUrl.current) window.URL.revokeObjectURL(previewObjectUrl.current);
         previewObjectUrl.current = url;
-        previewBlob.current = { theme: themeSlug, blob };
+        previewBlob.current = { theme: themeSlug, pageMode: mode, blob };
         setPreviewUrl(url);
       } catch (err: unknown) {
         previewBlob.current = null;
@@ -259,13 +266,13 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
         setPreviewLoading(false);
       }
     },
-    [parsedResume]
+    [parsedResume, pageMode]
   );
 
   useEffect(() => {
     if (editorMode !== 'preview' || validationErrors.length > 0) return;
-    void loadThemePreview(selectedTheme);
-  }, [editorMode, selectedTheme, loadThemePreview, validationErrors.length]);
+    void loadThemePreview(selectedTheme, pageMode);
+  }, [editorMode, selectedTheme, pageMode, loadThemePreview, validationErrors.length]);
 
   useEffect(
     () => () => {
@@ -278,7 +285,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     setSavingDefaultTheme(true);
     setError(null);
     try {
-      await api.updateSettings({ tailor_theme: themeSlug });
+      await api.updateSettings({ tailor_theme: themeSlug, tailor_page_mode: pageMode });
       setActiveTheme(themeSlug);
       onThemeChange?.(themeSlug);
       const meta = findThemeMetadata(themeSlug);
@@ -294,6 +301,13 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
   };
 
+  const handlePageModeChange = (nextMode: 'single' | 'multi') => {
+    setPageMode(nextMode);
+    void api.updateSettings({ tailor_page_mode: nextMode }).catch(() => {
+      // Preview still updates locally if settings persistence fails
+    });
+  };
+
   const safeFilenamePart = (value: string) =>
     value.replace(/[^a-z0-9._ -]+/gi, '_').trim() || 'Resume';
 
@@ -301,9 +315,9 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     try {
       const cached = previewBlob.current;
       const blob =
-        cached && cached.theme === themeSlug
+        cached && cached.theme === themeSlug && cached.pageMode === pageMode
           ? cached.blob
-          : await api.getMasterResumePreviewPdf(themeSlug, parsedResume);
+          : await api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1523,10 +1537,12 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
             previewLoading={previewLoading}
             previewError={previewError}
             onRetryPreview={() => {
-              void loadThemePreview(selectedTheme);
+              void loadThemePreview(selectedTheme, pageMode);
             }}
             onDownloadPdf={handleDownloadPreviewPdf}
             isSavingDefault={savingDefaultTheme}
+            pageMode={pageMode}
+            onPageModeChange={handlePageModeChange}
           />
         </div>
       ) : (

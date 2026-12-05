@@ -208,6 +208,11 @@ export const SETTINGS_METADATA = {
     default: 'jsonresume-theme-folio',
     type: 'string',
   },
+  tailor_page_mode: {
+    env: 'DEFAULT_PAGE_MODE',
+    default: 'single',
+    type: 'string',
+  },
   tailor_timeout_seconds: {
     env: 'TAILOR_TIMEOUT_SECONDS',
     default: 900,

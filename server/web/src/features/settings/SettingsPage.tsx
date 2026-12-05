@@ -715,6 +715,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
     tailor_api_key: '',
     tailor_api_base: '',
     tailor_theme: 'jsonresume-theme-folio',
+    tailor_page_mode: 'single',
     tailor_style: 'executive',
     tailor_pipeline_mode: 'sequential',
     tailor_instructions: '',
@@ -1382,6 +1383,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
       scorer_threshold: 75,
       tailor_model: 'openrouter/openrouter/free',
       tailor_theme: 'jsonresume-theme-folio',
+      tailor_page_mode: 'single',
       tailor_timeout_seconds: 900,
       observability_provider: 'opik',
       opik_enabled: false,
@@ -3535,6 +3537,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                             {theme.name} ({theme.badges.join(', ')})
                           </option>
                         ))}
+                      </select>
+                    </div>
+
+                    {/* Page Layout Mode */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: '0.35rem',
+                        }}
+                      >
+                        <label style={{ fontSize: '0.85rem', fontWeight: 500 }}>
+                          Page Layout Mode
+                        </label>
+                        {renderSourceBadge('tailor_page_mode')}
+                      </div>
+                      <select
+                        value={formSettings.tailor_page_mode || 'single'}
+                        onChange={(e) =>
+                          handleFieldChange(
+                            'tailor_page_mode',
+                            e.target.value as 'single' | 'multi'
+                          )
+                        }
+                        className="input-text"
+                      >
+                        <option value="single">Single Page (cvnt — fits content to 1 page)</option>
+                        <option value="multi">Multi-Page (resumed — standard pagination)</option>
                       </select>
                     </div>
 

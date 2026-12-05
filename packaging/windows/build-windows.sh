@@ -256,7 +256,7 @@ for link in "$BIN_DIR"/*; do
     || { echo "[windows] ERROR: $name resolves outside node_modules: $target" >&2; exit 1; }
   printf '@ECHO off\r\nSETLOCAL\r\nnode "%%~dp0..\\%s" %%*\r\n' "${rel//\//\\}" > "$BIN_DIR/$name.cmd"
 done
-for bin in folio-export folio-concise-export resumed; do
+for bin in cvnt resumed; do
   [ -f "$BIN_DIR/$bin.cmd" ] \
     || { echo "[windows] ERROR: $bin.cmd shim missing after install" >&2; exit 1; }
 done

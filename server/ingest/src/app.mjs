@@ -1586,6 +1586,16 @@ export function buildApp({
     if (!THEME_SLUG_PATTERN.test(requestedTheme)) {
       return reply.code(400).send({ error: 'invalid_theme', message: 'Unsupported theme name.' });
     }
+    const requestedPageMode =
+      request.query?.page_mode ||
+      request.body?.page_mode ||
+      getEffectiveSetting(db, 'tailor_page_mode', process.env, request.user.id) ||
+      'single';
+    if (requestedPageMode !== 'single' && requestedPageMode !== 'multi') {
+      return reply
+        .code(400)
+        .send({ error: 'invalid_page_mode', message: "page_mode must be 'single' or 'multi'." });
+    }
 
     const resumeData = resumeOverride || resolveUserResume(request.user.id);
     if (!resumeData) {
@@ -1594,6 +1604,15 @@ export function buildApp({
         message: 'Save a master resume before previewing themes.',
       });
     }
+
+    const resumeWithPageMode = {
+      ...resumeData,
+      meta: {
+        ...(resumeData.meta && typeof resumeData.meta === 'object' ? resumeData.meta : {}),
+        singlePage: requestedPageMode !== 'multi',
+        multiPage: requestedPageMode === 'multi',
+      },
+    };
 
     const tailorPort = process.env.TAILOR_PORT || 8081;
     const resumeOpsUrl = `http://127.0.0.1:${tailorPort}`.replace(/\/$/, '');
@@ -1606,7 +1625,7 @@ export function buildApp({
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(60000),
           redirect: 'error',
-          body: JSON.stringify({ resume: resumeData, theme: requestedTheme }),
+          body: JSON.stringify({ resume: resumeWithPageMode, theme: requestedTheme }),
         }
       );
 
@@ -2999,6 +3018,8 @@ export function buildApp({
       let tailorError = null;
       const tailorTheme =
         getEffectiveSetting(db, 'tailor_theme', process.env, userId) || 'jsonresume-theme-folio';
+      const tailorPageMode =
+        getEffectiveSetting(db, 'tailor_page_mode', process.env, userId) || 'single';
       const tailorTimeoutMs =
         (Number(getEffectiveSetting(db, 'tailor_timeout_seconds', process.env, userId)) || 900) *
         1000;
@@ -3057,7 +3078,16 @@ export function buildApp({
             redirect: 'error',
             body: JSON.stringify({
               job_description: jobRecord.description,
-              resume: tailoredResume,
+              resume: {
+                ...tailoredResume,
+                meta: {
+                  ...(tailoredResume?.meta && typeof tailoredResume.meta === 'object'
+                    ? tailoredResume.meta
+                    : {}),
+                  singlePage: tailorPageMode !== 'multi',
+                  multiPage: tailorPageMode === 'multi',
+                },
+              },
               theme: tailorTheme,
               ...(tailorModel ? { model: tailorModel } : {}),
               ...(tailorKey ? { api_key: tailorKey } : {}),
