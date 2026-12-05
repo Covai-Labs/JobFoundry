@@ -517,6 +517,7 @@ class TestResumeRenderer:
         output_dir = tmp_path / "output"
 
         async def mock_communicate():
+            (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
             return b"", b""
 
         mock_process = MagicMock()
@@ -526,10 +527,6 @@ class TestResumeRenderer:
         mock_exec = AsyncMock(return_value=mock_process)
         with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
-                # Pre-create a valid PDF in the expected output path so
-                # the post-render header check passes
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
                 result = await renderer.render(
                     resume={"basics": {"name": "Test"}},
                     theme="jsonresume-theme-folio",
@@ -557,6 +554,7 @@ class TestResumeRenderer:
         output_dir = tmp_path / "output"
 
         async def mock_communicate():
+            (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
             return b"", b""
 
         mock_process = MagicMock()
@@ -569,17 +567,25 @@ class TestResumeRenderer:
             side_effect=lambda name: f"/usr/bin/{name}",
         ):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
                 await renderer.render(
                     resume={"basics": {"name": "Test"}, "meta": {"multiPage": True}},
                     theme="jsonresume-theme-folio",
                     output_dir=output_dir,
                 )
 
-        called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-resumed"
-        assert "--single-page" not in called_args
+        called_args = list(mock_exec.call_args[0])
+        expected_args = [
+            "/usr/bin/fake-resumed",
+            "export",
+            str(output_dir / "resume.json"),
+            "-o",
+            str(output_dir / "output.pdf"),
+            "--theme",
+            "jsonresume-theme-folio",
+            "--puppeteer-arg=--no-sandbox",
+            "--puppeteer-arg=--disable-setuid-sandbox",
+        ]
+        assert called_args == expected_args
 
         # Also test singlePage: False triggers multi-page via resumed
         mock_exec.reset_mock()
@@ -594,9 +600,8 @@ class TestResumeRenderer:
                     output_dir=output_dir,
                 )
 
-        called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-resumed"
-        assert "--single-page" not in called_args
+        called_args = list(mock_exec.call_args[0])
+        assert called_args == expected_args
 
     @pytest.mark.asyncio
     async def test_render_non_folio_theme_uses_cvnt_for_single_page(self, tmp_path: Path) -> None:

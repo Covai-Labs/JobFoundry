@@ -831,6 +831,12 @@ export function updateSettings(db, newValues = {}, userId = null, { isAdmin = tr
         }
       }
 
+      if (key === 'tailor_page_mode') {
+        if (val !== 'single' && val !== 'multi') {
+          throw new Error("tailor_page_mode must be 'single' or 'multi'");
+        }
+      }
+
       // Validate API base URL shape (scheme + embedded credentials).
       // SSRF IP-range enforcement happens at connection time.
       if (

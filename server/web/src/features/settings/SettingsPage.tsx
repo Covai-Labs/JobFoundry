@@ -2126,6 +2126,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                       onThemeChange={(newTheme) =>
                         setFormSettings((prev) => ({ ...prev, tailor_theme: newTheme }))
                       }
+                      onPageModeChange={(newMode) =>
+                        setFormSettings((prev) => ({ ...prev, tailor_page_mode: newMode }))
+                      }
                     />
                   </div>
                   {/* Next / Previous Step Footer Navigation */}
@@ -3550,12 +3553,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                           marginBottom: '0.35rem',
                         }}
                       >
-                        <label style={{ fontSize: '0.85rem', fontWeight: 500 }}>
+                        <label
+                          htmlFor="tailor-page-mode-select"
+                          style={{ fontSize: '0.85rem', fontWeight: 500 }}
+                        >
                           Page Layout Mode
                         </label>
                         {renderSourceBadge('tailor_page_mode')}
                       </div>
                       <select
+                        id="tailor-page-mode-select"
                         value={formSettings.tailor_page_mode || 'single'}
                         onChange={(e) =>
                           handleFieldChange(

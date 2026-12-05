@@ -42,6 +42,7 @@ const schemaValidator = ajv.compile(resumeSchema);
 export interface ResumeManagerProps {
   onActiveResumeChange?: (hasActive: boolean) => void;
   onThemeChange?: (_theme: string) => void;
+  onPageModeChange?: (_mode: 'single' | 'multi') => void;
 }
 
 const getSegmentStyle = (isActive: boolean, disabled: boolean = false): React.CSSProperties => ({
@@ -112,6 +113,7 @@ const EDITOR_TABS: Array<{
 export const ResumeManager: React.FC<ResumeManagerProps> = ({
   onActiveResumeChange,
   onThemeChange,
+  onPageModeChange,
 }) => {
   const [resumes, setResumes] = useState<UserResume[]>([]);
   const [activeResume, setActiveResume] = useState<UserResume | null>(null);
@@ -143,6 +145,10 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const previewBlob = useRef<{ theme: string; pageMode: 'single' | 'multi'; blob: Blob } | null>(
     null
   );
+  const previewRequestId = useRef<number>(0);
+  const pageModeDirty = useRef<boolean>(false);
+  const pageModeRequestId = useRef<number>(0);
+  const savedPageMode = useRef<'single' | 'multi'>('single');
 
   // AI Raw Resume Converter states
   const [showAiConvertModal, setShowAiConvertModal] = useState<boolean>(false);
@@ -239,7 +245,10 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
         }
         const mode = s.settings.tailor_page_mode;
         if (mode === 'single' || mode === 'multi') {
-          setPageMode(mode);
+          savedPageMode.current = mode;
+          if (!pageModeDirty.current) {
+            setPageMode(mode);
+          }
         }
       })
       .catch(() => {
@@ -249,21 +258,26 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
 
   const loadThemePreview = useCallback(
     async (themeSlug: string, mode: 'single' | 'multi' = pageMode) => {
+      const requestId = ++previewRequestId.current;
       setPreviewLoading(true);
       setPreviewError(null);
       try {
         const blob = await api.getMasterResumePreviewPdf(themeSlug, parsedResume, mode);
+        if (requestId !== previewRequestId.current) return;
         const url = window.URL.createObjectURL(blob);
         if (previewObjectUrl.current) window.URL.revokeObjectURL(previewObjectUrl.current);
         previewObjectUrl.current = url;
         previewBlob.current = { theme: themeSlug, pageMode: mode, blob };
         setPreviewUrl(url);
       } catch (err: unknown) {
+        if (requestId !== previewRequestId.current) return;
         previewBlob.current = null;
         setPreviewUrl(null);
         setPreviewError(err instanceof Error ? err.message : String(err));
       } finally {
-        setPreviewLoading(false);
+        if (requestId === previewRequestId.current) {
+          setPreviewLoading(false);
+        }
       }
     },
     [parsedResume, pageMode]
@@ -287,7 +301,9 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     try {
       await api.updateSettings({ tailor_theme: themeSlug, tailor_page_mode: pageMode });
       setActiveTheme(themeSlug);
+      savedPageMode.current = pageMode;
       onThemeChange?.(themeSlug);
+      onPageModeChange?.(pageMode);
       const meta = findThemeMetadata(themeSlug);
       setSuccess(`Set ${meta?.name ?? themeSlug} as default theme!`);
       setTimeout(() => {
@@ -301,11 +317,24 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
   };
 
-  const handlePageModeChange = (nextMode: 'single' | 'multi') => {
+  const handlePageModeChange = async (nextMode: 'single' | 'multi') => {
+    pageModeDirty.current = true;
+    const reqId = ++pageModeRequestId.current;
     setPageMode(nextMode);
-    void api.updateSettings({ tailor_page_mode: nextMode }).catch(() => {
-      // Preview still updates locally if settings persistence fails
-    });
+    setError(null);
+    try {
+      await api.updateSettings({ tailor_page_mode: nextMode });
+      if (reqId === pageModeRequestId.current) {
+        savedPageMode.current = nextMode;
+        onPageModeChange?.(nextMode);
+      }
+    } catch (err: unknown) {
+      if (reqId === pageModeRequestId.current) {
+        setPageMode(savedPageMode.current);
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg || 'Failed to update page layout mode');
+      }
+    }
   };
 
   const safeFilenamePart = (value: string) =>

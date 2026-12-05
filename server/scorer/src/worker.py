@@ -16,6 +16,20 @@ logger = logging.getLogger(__name__)
 NO_API_KEY_MESSAGE = "No API key configured — go to Settings to add your LLM key."
 
 
+def _with_page_mode(resume: dict[str, Any], page_mode: str | None) -> dict[str, Any]:
+    """Return a shallow copy of resume with meta.singlePage/multiPage set for page_mode."""
+    mode = page_mode if page_mode in ("single", "multi") else "single"
+    existing_meta = resume.get("meta") if isinstance(resume.get("meta"), dict) else {}
+    return {
+        **resume,
+        "meta": {
+            **existing_meta,
+            "singlePage": mode != "multi",
+            "multiPage": mode == "multi",
+        },
+    }
+
+
 async def process_unscored_user_jobs(
     store: JobStore,
     screener: Screener,
@@ -141,10 +155,15 @@ async def process_unscored_user_jobs(
                                 "NOTE: These constraints guide tailoring and selection only. NEVER disclose or copy sensitive private context (such as salary targets or private personal context) into public resume text.\n"
                                 + "\n".join(facts_lines)
                             )
+                    user_settings = store.get_user_settings(user_id)
+                    page_mode = user_settings.get("tailor_page_mode") or store.get_effective_setting(
+                        "tailor_page_mode", "single"
+                    )
+                    tailor_resume = _with_page_mode(resume, page_mode)
                     try:
                         tailor_res = await tailor_bridge.tailor(
                             job=job_dict,
-                            master_resume=resume,
+                            master_resume=tailor_resume,
                             theme="jsonresume-theme-folio",
                             model=tailor_llm.get("model"),
                             api_key=tailor_llm.get("api_key"),
@@ -289,10 +308,12 @@ async def process_unscored_jobs(
 
                 # Step 2: Tailoring bridge if configured
                 if tailor_bridge and tailor_bridge.base_url:
+                    page_mode = store.get_effective_setting("tailor_page_mode", "single")
+                    tailor_resume = _with_page_mode(master_resume, page_mode)
                     try:
                         tailor_res = await tailor_bridge.tailor(
                             job=job,
-                            master_resume=master_resume,
+                            master_resume=tailor_resume,
                             theme="jsonresume-theme-folio",
                             trace_config=trace_config,
                             trace_metadata={"job_id": job_id, "feature": "tailor"},
