@@ -30,9 +30,9 @@ RUN apt-get update \
     # is the system one, and resumed/themes ship prebuilt.
     && npm install -g --ignore-scripts \
         puppeteer@25.17.0 \
+        @deadrat/cvnt@0.1.0 \
         resumed@7.1.0 \
-        jsonresume-theme-folio@1.3.1 \
-        jsonresume-theme-folio-concise@1.3.0 \
+        jsonresume-theme-folio@2.0.0 \
         jsonresume-theme-stackoverflow@3.3.0 \
         jsonresume-theme-pro@0.2.0 \
         jsonresume-theme-harvard-classic@0.2.0 \

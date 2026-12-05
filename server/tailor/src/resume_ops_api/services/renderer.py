@@ -9,20 +9,11 @@ from pathlib import Path
 from resume_ops_api.core.exceptions import AppError
 
 
-# Themes rendered by a bundled folio exporter, mapped to the binary that
-# renders them. `folio-export` and `folio-concise-export` are separate
-# binaries shipped by separate packages, so rendering a theme with the other
-# one silently produces the wrong layout instead of failing.
-FOLIO_EXPORTER_BINARIES = {
-    "jsonresume-theme-folio": "folio-export",
-    "jsonresume-theme-folio-concise": "folio-concise-export",
-}
-
-# Any theme not in that map is rendered with `resumed export --theme <name>`,
-# which resolves the theme as a Node package (bundled, or user-installed under
-# /data/themes).
-
-# `resumed` is pure ESM, and Node.js ignores NODE_PATH for `import()`, so a
+# Single-page PDFs (the default) are rendered with `cvnt export --single-page`.
+# Multi-page PDFs (when `meta.multiPage` is truthy or `meta.singlePage` is
+# explicitly false) are rendered with `resumed export`.
+#
+# Both `cvnt` and `resumed` are pure ESM, and Node.js ignores NODE_PATH for `import()`, so a
 # theme installed only under these directories would fail to load by bare
 # name. Resolve such themes to an absolute file URL instead; anything else
 # is passed through for normal node_modules resolution (global install or
@@ -145,15 +136,12 @@ def _package_entry_point(package_dir: Path, manifest: dict) -> Path | None:
 class ResumeRenderer:
     def __init__(
         self,
-        binary: str = "folio-export",
+        cvnt_binary: str = "cvnt",
         resumed_binary: str = "resumed",
         theme_search_paths: tuple[Path, ...] | None = None,
     ) -> None:
-        self.binary = binary
+        self.cvnt_binary = cvnt_binary
         self.resumed_binary = resumed_binary
-        # `binary` stays the regular folio exporter; every other folio theme
-        # keeps the binary its own package ships.
-        self.folio_binaries = {**FOLIO_EXPORTER_BINARIES, "jsonresume-theme-folio": binary}
         # Resolved lazily so a DATA_DIR set after import (e.g. by the
         # packaged launchers) is still honoured.
         self.theme_search_paths = (
@@ -163,7 +151,7 @@ class ResumeRenderer:
     def _resolve_binary(self, name: str | None = None) -> str:
         # If binary is just a name, try to find it in PATH
         # including common local npm paths if not found
-        target = name or self.binary
+        target = name or self.cvnt_binary
         resolved = shutil.which(target)
         if resolved:
             return resolved
@@ -176,12 +164,12 @@ class ResumeRenderer:
         return target
 
     async def render(self, *, resume: dict, theme: str, output_dir: Path) -> Path:
-        folio_binary = self.folio_binaries.get(theme)
-        use_folio_exporter = folio_binary is not None
+        meta = resume.get("meta") if isinstance(resume.get("meta"), dict) else {}
+        is_multi_page = bool(meta.get("multiPage", False) or (meta.get("singlePage") is False))
         binary = (
-            self._resolve_binary(folio_binary)
-            if use_folio_exporter
-            else self._resolve_binary(self.resumed_binary)
+            self._resolve_binary(self.resumed_binary)
+            if is_multi_page
+            else self._resolve_binary(self.cvnt_binary)
         )
         output_dir.mkdir(parents=True, exist_ok=True)
         input_path = output_dir / "resume.json"
@@ -194,25 +182,10 @@ class ResumeRenderer:
         paths = [p for p in extra_paths + existing_node_path.split(":") if p]
         env["NODE_PATH"] = ":".join(dict.fromkeys(paths))
 
-        if use_folio_exporter:
-            meta = resume.get("meta") if isinstance(resume.get("meta"), dict) else {}
-            is_multi_page = bool(meta.get("multiPage", False) or (meta.get("singlePage") is False))
-            page_flag = "--multi-page" if is_multi_page else "--single-page"
-
-            argv = [
-                binary,
-                str(input_path),
-                str(pdf_path),
-                page_flag,
-                "--puppeteer-arg=--no-sandbox",
-                "--puppeteer-arg=--disable-setuid-sandbox",
-            ]
-        else:
-            # `resumed` has no single/multi-page flags; themes paginate from
-            # the resume meta. Keep the puppeteer sandbox flags identical.
-            # The theme spec is resolved to a file URL when it lives in a
-            # user theme directory that ESM `import()` cannot see via NODE_PATH.
-            theme_spec = _resolve_theme_spec(theme, self.theme_search_paths)
+        # Both `cvnt` and `resumed` load themes via ESM `import()`, which
+        # ignores NODE_PATH, so user-installed themes resolve to a file URL.
+        theme_spec = _resolve_theme_spec(theme, self.theme_search_paths)
+        if is_multi_page:
             argv = [
                 binary,
                 "export",
@@ -221,6 +194,19 @@ class ResumeRenderer:
                 str(pdf_path),
                 "--theme",
                 theme_spec,
+                "--puppeteer-arg=--no-sandbox",
+                "--puppeteer-arg=--disable-setuid-sandbox",
+            ]
+        else:
+            argv = [
+                binary,
+                "export",
+                str(input_path),
+                "-o",
+                str(pdf_path),
+                "--theme",
+                theme_spec,
+                "--single-page",
                 "--puppeteer-arg=--no-sandbox",
                 "--puppeteer-arg=--disable-setuid-sandbox",
             ]

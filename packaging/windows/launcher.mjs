@@ -92,7 +92,7 @@ env.PUPPETEER_EXECUTABLE_PATH = CHROME_BIN;
 env.PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = 'true';
 
 // The renderer shells out to the bundled toolchain by bare name
-// (folio-export, folio-concise-export, resumed), and each npm .cmd shim then
+// (cvnt, resumed), and each npm .cmd shim then
 // invokes `node`. Neither the node directory nor node-tools/.bin is on the
 // user's PATH, so every theme would fail to render. Prepend both, mirroring
 // packaging/launcher.sh.

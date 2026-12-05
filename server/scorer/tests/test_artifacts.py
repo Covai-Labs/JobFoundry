@@ -15,7 +15,6 @@ def test_save_artifacts_all(tmp_path: Path):
         }
     }
     sample_pdf_bytes = b"%PDF-1.4 standard theme pdf content"
-    sample_concise_pdf_bytes = b"%PDF-1.4 concise theme pdf content"
     sample_plain_text = "Name: Jane Doe\nTitle: Software Engineer"
 
     result = manager.save_artifacts(
@@ -23,7 +22,6 @@ def test_save_artifacts_all(tmp_path: Path):
         user_id="legacy-admin",
         resume=sample_resume,
         pdf_bytes=sample_pdf_bytes,
-        pdf_concise_bytes=sample_concise_pdf_bytes,
         plain_text=sample_plain_text,
     )
 
@@ -42,11 +40,6 @@ def test_save_artifacts_all(tmp_path: Path):
     assert pdf_path.exists()
     assert pdf_path.read_bytes() == sample_pdf_bytes
 
-    # Check concise pdf
-    pdf_concise_path = job_dir / "resume-concise.pdf"
-    assert pdf_concise_path.exists()
-    assert pdf_concise_path.read_bytes() == sample_concise_pdf_bytes
-
     # Check plain text
     txt_path = job_dir / "resume.txt"
     assert txt_path.exists()
@@ -54,7 +47,6 @@ def test_save_artifacts_all(tmp_path: Path):
 
     assert result["json"] == str(json_path)
     assert result["pdf"] == str(pdf_path)
-    assert result["pdf_concise"] == str(pdf_concise_path)
     assert result["txt"] == str(txt_path)
 
 
@@ -75,5 +67,4 @@ def test_save_artifacts_from_base64(tmp_path: Path):
     assert pdf_path.exists()
     assert pdf_path.read_bytes() == sample_pdf_bytes
     assert result["pdf"] == str(pdf_path)
-    assert result["pdf_concise"] is None
     assert result["txt"] is None

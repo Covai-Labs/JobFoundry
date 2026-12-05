@@ -292,8 +292,8 @@ async def test_multi_user_worker_scoring_and_isolation(tmp_path):
         c for c in tailor.calls if c["user_id"] == "Alice Backend"
     ]
     bob_tailor_calls = [c for c in tailor.calls if c["user_id"] == "Bob Frontend"]
-    assert len(alice_tailor_calls) == 2  # folio + folio-concise
-    assert len(bob_tailor_calls) == 2
+    assert len(alice_tailor_calls) == 1
+    assert len(bob_tailor_calls) == 1
 
     for call in alice_tailor_calls:
         assert call["model"] == "alice/tailor/model"
@@ -301,7 +301,6 @@ async def test_multi_user_worker_scoring_and_isolation(tmp_path):
         assert call["api_base"] == "https://tailor-alice.example.com/v1"
     assert {c["theme"] for c in alice_tailor_calls} == {
         "jsonresume-theme-folio",
-        "jsonresume-theme-folio-concise",
     }
 
     for call in bob_tailor_calls:

@@ -567,8 +567,8 @@ export class ApiClient {
     return `${this.baseUrl}/api/v1/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(filename)}`;
   }
 
-  async downloadPdf(id: string, theme: 'folio' | 'concise' = 'folio'): Promise<Blob> {
-    const filename = theme === 'concise' ? 'resume-concise.pdf' : 'resume.pdf';
+  async downloadPdf(id: string): Promise<Blob> {
+    const filename = 'resume.pdf';
     const url = this.getArtifactUrl(id, filename);
     const headers: Record<string, string> = {};
     if (this.apiKey) {
@@ -603,10 +603,14 @@ export class ApiClient {
    * the request is authenticated with the `Authorization` header: an iframe
    * `src` cannot carry credentials, and keys must never travel in a URL.
    */
-  async getMasterResumePreviewPdf(theme: string, resume?: Record<string, unknown>): Promise<Blob> {
+  async getMasterResumePreviewPdf(
+    theme: string,
+    resume?: Record<string, unknown>,
+    pageMode?: 'single' | 'multi'
+  ): Promise<Blob> {
     return this.requestBlob('/api/v1/master-resume/preview-pdf', {
       method: 'POST',
-      body: JSON.stringify({ theme, resume }),
+      body: JSON.stringify({ theme, resume, ...(pageMode ? { page_mode: pageMode } : {}) }),
     });
   }
 
@@ -940,6 +944,7 @@ export interface SystemSettings {
   tailor_api_key: string;
   tailor_api_base: string;
   tailor_theme: string;
+  tailor_page_mode?: 'single' | 'multi';
   tailor_style?: string;
   tailor_pipeline_mode?: string;
   tailor_instructions?: string;

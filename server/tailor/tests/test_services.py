@@ -487,32 +487,37 @@ class TestResumeRenderer:
     """Tests for ResumeRenderer with mocked subprocess and file system."""
 
     @pytest.fixture
-    def renderer(self) -> ResumeRenderer:
-        return ResumeRenderer(binary="fake-folio-export")
+    def renderer(self, tmp_path: Path) -> ResumeRenderer:
+        return ResumeRenderer(
+            cvnt_binary="fake-cvnt",
+            resumed_binary="fake-resumed",
+            theme_search_paths=(tmp_path / "empty-themes",),
+        )
 
     def test_resolve_binary_uses_which_first(self, renderer: ResumeRenderer) -> None:
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/local/bin/fake-folio-export"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/local/bin/fake-cvnt"):
             resolved = renderer._resolve_binary()
-            assert resolved == "/usr/local/bin/fake-folio-export"
+            assert resolved == "/usr/local/bin/fake-cvnt"
 
     def test_resolve_binary_falls_back_to_local_npm(self, renderer: ResumeRenderer) -> None:
         with patch("resume_ops_api.services.renderer.shutil.which", return_value=None):
             with patch.object(Path, "exists", return_value=True):
                 with patch.object(Path, "home", return_value=Path("/home/testuser")):
                     resolved = renderer._resolve_binary()
-                    assert resolved == "/home/testuser/.npm-global/bin/fake-folio-export"
+                    assert resolved == "/home/testuser/.npm-global/bin/fake-cvnt"
 
     def test_resolve_binary_returns_original_when_not_found(self, renderer: ResumeRenderer) -> None:
         with patch("resume_ops_api.services.renderer.shutil.which", return_value=None):
             with patch.object(Path, "exists", return_value=False):
                 resolved = renderer._resolve_binary()
-                assert resolved == "fake-folio-export"
+                assert resolved == "fake-cvnt"
 
     @pytest.mark.asyncio
     async def test_render_success(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
         output_dir = tmp_path / "output"
 
         async def mock_communicate():
+            (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
             return b"", b""
 
         mock_process = MagicMock()
@@ -520,12 +525,8 @@ class TestResumeRenderer:
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
         mock_exec = AsyncMock(return_value=mock_process)
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
-                # Pre-create a valid PDF in the expected output path so
-                # the post-render header check passes
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
                 result = await renderer.render(
                     resume={"basics": {"name": "Test"}},
                     theme="jsonresume-theme-folio",
@@ -535,18 +536,25 @@ class TestResumeRenderer:
         assert result == output_dir / "output.pdf"
         assert (output_dir / "resume.json").exists()
         assert (output_dir / "output.pdf").exists()
-        # Verify folio-export arguments: [binary, input_path, output_pdf, page_flag, puppeteer_args...]
+        # Verify cvnt arguments: [binary, export, input_path, -o, output_pdf, --theme, theme, --single-page, puppeteer_args...]
         called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-folio-export"
-        assert called_args[1] == str(output_dir / "resume.json")
-        assert called_args[2] == str(output_dir / "output.pdf")
-        assert called_args[3] == "--single-page"
+        assert called_args[0] == "/usr/bin/fake-cvnt"
+        assert called_args[1] == "export"
+        assert called_args[2] == str(output_dir / "resume.json")
+        assert called_args[3] == "-o"
+        assert called_args[4] == str(output_dir / "output.pdf")
+        assert called_args[5] == "--theme"
+        assert called_args[6] == "jsonresume-theme-folio"
+        assert called_args[7] == "--single-page"
+        assert "--puppeteer-arg=--no-sandbox" in called_args
+        assert "--puppeteer-arg=--disable-setuid-sandbox" in called_args
 
     @pytest.mark.asyncio
-    async def test_render_multi_page_from_meta(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
+    async def test_render_multi_page_from_meta_uses_resumed(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
         output_dir = tmp_path / "output"
 
         async def mock_communicate():
+            (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
             return b"", b""
 
         mock_process = MagicMock()
@@ -554,22 +562,37 @@ class TestResumeRenderer:
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
         mock_exec = AsyncMock(return_value=mock_process)
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch(
+            "resume_ops_api.services.renderer.shutil.which",
+            side_effect=lambda name: f"/usr/bin/{name}",
+        ):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
                 await renderer.render(
                     resume={"basics": {"name": "Test"}, "meta": {"multiPage": True}},
                     theme="jsonresume-theme-folio",
                     output_dir=output_dir,
                 )
 
-        called_args = mock_exec.call_args[0]
-        assert called_args[3] == "--multi-page"
+        called_args = list(mock_exec.call_args[0])
+        expected_args = [
+            "/usr/bin/fake-resumed",
+            "export",
+            str(output_dir / "resume.json"),
+            "-o",
+            str(output_dir / "output.pdf"),
+            "--theme",
+            "jsonresume-theme-folio",
+            "--puppeteer-arg=--no-sandbox",
+            "--puppeteer-arg=--disable-setuid-sandbox",
+        ]
+        assert called_args == expected_args
 
-        # Also test singlePage: False triggers multi-page
+        # Also test singlePage: False triggers multi-page via resumed
         mock_exec.reset_mock()
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch(
+            "resume_ops_api.services.renderer.shutil.which",
+            side_effect=lambda name: f"/usr/bin/{name}",
+        ):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
                 await renderer.render(
                     resume={"basics": {"name": "Test"}, "meta": {"singlePage": False}},
@@ -577,15 +600,15 @@ class TestResumeRenderer:
                     output_dir=output_dir,
                 )
 
-        called_args = mock_exec.call_args[0]
-        assert called_args[3] == "--multi-page"
+        called_args = list(mock_exec.call_args[0])
+        assert called_args == expected_args
 
     @pytest.mark.asyncio
-    async def test_render_non_folio_theme_uses_resumed(self, tmp_path: Path) -> None:
+    async def test_render_non_folio_theme_uses_cvnt_for_single_page(self, tmp_path: Path) -> None:
         # Explicit empty search dir: the test must not depend on themes that
         # happen to be installed on the machine running it.
         renderer = ResumeRenderer(
-            binary="fake-folio-export",
+            cvnt_binary="fake-cvnt",
             resumed_binary="fake-resumed",
             theme_search_paths=(tmp_path / "empty-themes",),
         )
@@ -613,13 +636,14 @@ class TestResumeRenderer:
                 )
 
         called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-resumed"
+        assert called_args[0] == "/usr/bin/fake-cvnt"
         assert called_args[1] == "export"
         assert called_args[2] == str(output_dir / "resume.json")
         assert called_args[3] == "-o"
         assert called_args[4] == str(output_dir / "output.pdf")
         assert called_args[5] == "--theme"
         assert called_args[6] == "jsonresume-theme-even"
+        assert called_args[7] == "--single-page"
         assert "--puppeteer-arg=--no-sandbox" in called_args
         assert "--puppeteer-arg=--disable-setuid-sandbox" in called_args
 
@@ -839,7 +863,7 @@ class TestResumeRenderer:
         )
         (pkg / "dist" / "index.js").write_text("export function render() {}", encoding="utf-8")
         renderer = ResumeRenderer(
-            binary="fake-folio-export",
+            cvnt_binary="fake-cvnt",
             resumed_binary="fake-resumed",
             theme_search_paths=(search_dir,),
         )
@@ -867,41 +891,8 @@ class TestResumeRenderer:
                 )
 
         called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-resumed"
+        assert called_args[0] == "/usr/bin/fake-cvnt"
         assert called_args[6] == (pkg / "dist" / "index.js").resolve().as_uri()
-
-    @pytest.mark.asyncio
-    async def test_render_concise_theme_uses_its_own_exporter(
-        self, renderer: ResumeRenderer, tmp_path: Path
-    ) -> None:
-        output_dir = tmp_path / "output"
-
-        async def mock_communicate():
-            return b"", b""
-
-        mock_process = MagicMock()
-        mock_process.returncode = 0
-        mock_process.communicate = AsyncMock(side_effect=mock_communicate)
-
-        mock_exec = AsyncMock(return_value=mock_process)
-        with patch(
-            "resume_ops_api.services.renderer.shutil.which",
-            side_effect=lambda name: f"/usr/bin/{name}",
-        ):
-            with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
-                await renderer.render(
-                    resume={"basics": {"name": "Test"}},
-                    theme="jsonresume-theme-folio-concise",
-                    output_dir=output_dir,
-                )
-
-        called_args = mock_exec.call_args[0]
-        # Concise ships its own exporter; reusing folio-export would silently
-        # render the regular folio layout instead.
-        assert called_args[0] == "/usr/bin/folio-concise-export"
-        assert called_args[3] == "--single-page"
 
     @pytest.mark.asyncio
     async def test_render_reports_missing_binary(
@@ -937,7 +928,7 @@ class TestResumeRenderer:
         mock_process.returncode = 0
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", AsyncMock(return_value=mock_process)):
                 # Pre-create PDF header
                 pdf_path = output_dir / "output.pdf"
@@ -964,7 +955,7 @@ class TestResumeRenderer:
         mock_process.returncode = 1
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", AsyncMock(return_value=mock_process)):
                 with pytest.raises(AppError) as exc_info:
                     await renderer.render(
@@ -988,7 +979,7 @@ class TestResumeRenderer:
         mock_process.returncode = 0
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-folio-export"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", AsyncMock(return_value=mock_process)):
                 # Pre-create a file that is NOT a valid PDF
                 output_dir.mkdir(parents=True, exist_ok=True)

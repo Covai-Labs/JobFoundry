@@ -77,7 +77,7 @@ class TestSettingsDefaults:
         assert settings.default_theme == "jsonresume-theme-folio"
         assert settings.allowed_themes == list(DEFAULT_ALLOWED_THEMES)
         assert "jsonresume-theme-folio" in settings.allowed_themes
-        assert "jsonresume-theme-folio-concise" in settings.allowed_themes
+        assert "jsonresume-theme-folio-concise" not in settings.allowed_themes
 
     def test_default_max_concurrent_jobs(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("MAX_CONCURRENT_JOBS", raising=False)
@@ -175,11 +175,7 @@ class TestSettingsEnvironmentOverrides:
         assert settings.allowed_themes == list(DEFAULT_ALLOWED_THEMES)
         for theme in curated_themes:
             assert theme in settings.allowed_themes
-        # Retired from the gallery, kept allow-listed so existing profiles render.
-        assert "jsonresume-theme-folio-concise" in settings.allowed_themes
-        assert set(settings.allowed_themes) - set(curated_themes) == {
-            "jsonresume-theme-folio-concise"
-        }
+        assert set(settings.allowed_themes) == set(curated_themes)
 
     def test_default_theme_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("DEFAULT_THEME", "jsonresume-theme-even")
