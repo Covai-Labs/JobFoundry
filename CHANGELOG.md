@@ -4,6 +4,13 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.13.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.13.0...v0.13.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **ci:** create OpenForge FRS release directly without non-existent list endpoint ([#265](https://github.com/Covai-Labs/JobFoundry/issues/265)) ([2fb1bb2](https://github.com/Covai-Labs/JobFoundry/commit/2fb1bb294576cc9e5f3cb5b447ef1713f36f90b1))
+
 ## [0.13.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.12.1...v0.13.0) (2026-12-05)
 
 
