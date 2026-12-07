@@ -343,7 +343,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const safeFilenamePart = (value: string) =>
     value.replace(/[^a-z0-9._ -]+/gi, '_').trim() || 'Resume';
 
-  const getPreviewPdfBlob = async (themeSlug: string): Promise<Blob> => {
+  const getCachedPreviewBlob = (themeSlug: string): Blob | null => {
     const cached = previewBlob.current;
     if (
       cached &&
@@ -353,6 +353,12 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     ) {
       return cached.blob;
     }
+    return null;
+  };
+
+  const getPreviewPdfBlob = async (themeSlug: string): Promise<Blob> => {
+    const cached = getCachedPreviewBlob(themeSlug);
+    if (cached) return cached;
     return api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
   };
 
@@ -374,33 +380,26 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
   };
 
+  const openBlobInNewTab = (blob: Blob) => {
+    const url = window.URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    // Delay revocation so the new tab's PDF viewer has time to stream the blob.
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 60_000);
+  };
+
   const handleOpenPreviewInNewTab = async (themeSlug: string) => {
-    const cached = previewBlob.current;
-    const isCached =
-      cached &&
-      cached.theme === themeSlug &&
-      cached.pageMode === pageMode &&
-      cached.resume === parsedResume;
-    // Open synchronously during user activation when an async fetch is required
-    // so the browser does not block the tab as an unsolicited popup.
-    const pendingTab = isCached ? null : window.open('about:blank', '_blank');
-    if (pendingTab) {
-      pendingTab.opener = null;
+    // Open synchronously when cached to preserve transient user activation.
+    const cached = getCachedPreviewBlob(themeSlug);
+    if (cached) {
+      openBlobInNewTab(cached);
+      return;
     }
     try {
-      const blob = await getPreviewPdfBlob(themeSlug);
-      const url = window.URL.createObjectURL(blob);
-      if (pendingTab) {
-        pendingTab.location.href = url;
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
-      // Delay revocation so the new tab's PDF viewer has time to stream the blob.
-      window.setTimeout(() => {
-        window.URL.revokeObjectURL(url);
-      }, 60_000);
+      const blob = await api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+      openBlobInNewTab(blob);
     } catch (err: unknown) {
-      pendingTab?.close();
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg || 'Failed to open preview PDF in new tab');
     }
