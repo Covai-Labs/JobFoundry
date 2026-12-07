@@ -410,22 +410,15 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
       return value.map((item) => stripEmptyOptionalUrls(item));
     }
     if (value && typeof value === 'object') {
-      const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value)) {
-        if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
-          continue;
-        }
-        if (k === 'url' && typeof v === 'string' && v.trim() === '') {
-          continue;
-        }
-        Object.defineProperty(out, k, {
-          value: stripEmptyOptionalUrls(v),
-          enumerable: true,
-          configurable: true,
-          writable: true,
-        });
-      }
-      return out;
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([k, v]) => {
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') return false;
+            if (k === 'url' && typeof v === 'string' && v.trim() === '') return false;
+            return true;
+          })
+          .map(([k, v]) => [k, stripEmptyOptionalUrls(v)])
+      );
     }
     return value;
   };
