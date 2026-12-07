@@ -218,8 +218,6 @@ cp "$REPO_ROOT/packaging/node-tools/package.json" "$REPO_ROOT/packaging/node-too
   PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true npm ci --omit=dev --ignore-scripts)
 [ -x "$STAGE/node-tools/node_modules/.bin/cvnt" ] \
   || { echo "[appimage] ERROR: cvnt binary missing after install" >&2; exit 1; }
-[ -x "$STAGE/node-tools/node_modules/.bin/resumed" ] \
-  || { echo "[appimage] ERROR: resumed binary missing after install" >&2; exit 1; }
 
 # ------------------------------------------------------------------------------
 # 7. Install Python services into the standalone Python

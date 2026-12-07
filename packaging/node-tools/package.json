@@ -2,10 +2,10 @@
   "name": "jobfoundry-node-tools",
   "version": "0.1.0",
   "private": true,
-  "description": "Bundled PDF and resume export toolchain for JobFoundry (cvnt, resumed, puppeteer, and themes).",
+  "description": "Bundled PDF and resume export toolchain for JobFoundry (cvnt, puppeteer, and themes).",
   "license": "AGPL-3.0-only",
   "dependencies": {
-    "@deadrat/cvnt": "0.1.0",
+    "@deadrat/cvnt": "0.1.1",
     "jsonresume-theme-academic-classic": "0.2.2",
     "jsonresume-theme-awesome-professional": "0.2.2",
     "jsonresume-theme-charter-serif": "0.2.2",
@@ -20,7 +20,6 @@
     "jsonresume-theme-pro": "0.2.0",
     "jsonresume-theme-stackoverflow": "3.3.0",
     "jsonresume-theme-stewardship-cv": "0.2.2",
-    "puppeteer": "26.0.0",
-    "resumed": "7.1.0"
+    "puppeteer": "26.0.0"
   }
 }

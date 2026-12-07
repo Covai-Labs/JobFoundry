@@ -490,7 +490,6 @@ class TestResumeRenderer:
     def renderer(self, tmp_path: Path) -> ResumeRenderer:
         return ResumeRenderer(
             cvnt_binary="fake-cvnt",
-            resumed_binary="fake-resumed",
             theme_search_paths=(tmp_path / "empty-themes",),
         )
 
@@ -550,7 +549,9 @@ class TestResumeRenderer:
         assert "--puppeteer-arg=--disable-setuid-sandbox" in called_args
 
     @pytest.mark.asyncio
-    async def test_render_multi_page_from_meta_uses_resumed(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
+    async def test_render_multi_page_from_meta_uses_cvnt_without_single_page(
+        self, renderer: ResumeRenderer, tmp_path: Path
+    ) -> None:
         output_dir = tmp_path / "output"
 
         async def mock_communicate():
@@ -575,7 +576,7 @@ class TestResumeRenderer:
 
         called_args = list(mock_exec.call_args[0])
         expected_args = [
-            "/usr/bin/fake-resumed",
+            "/usr/bin/fake-cvnt",
             "export",
             str(output_dir / "resume.json"),
             "-o",
@@ -587,7 +588,7 @@ class TestResumeRenderer:
         ]
         assert called_args == expected_args
 
-        # Also test singlePage: False triggers multi-page via resumed
+        # Also test singlePage: False triggers multi-page via cvnt without --single-page
         mock_exec.reset_mock()
         with patch(
             "resume_ops_api.services.renderer.shutil.which",
@@ -609,7 +610,6 @@ class TestResumeRenderer:
         # happen to be installed on the machine running it.
         renderer = ResumeRenderer(
             cvnt_binary="fake-cvnt",
-            resumed_binary="fake-resumed",
             theme_search_paths=(tmp_path / "empty-themes",),
         )
         output_dir = tmp_path / "output"
@@ -864,7 +864,6 @@ class TestResumeRenderer:
         (pkg / "dist" / "index.js").write_text("export function render() {}", encoding="utf-8")
         renderer = ResumeRenderer(
             cvnt_binary="fake-cvnt",
-            resumed_binary="fake-resumed",
             theme_search_paths=(search_dir,),
         )
         output_dir = tmp_path / "output"
@@ -903,7 +902,7 @@ class TestResumeRenderer:
         with patch("resume_ops_api.services.renderer.shutil.which", return_value=None):
             with patch(
                 "resume_ops_api.services.renderer.asyncio.create_subprocess_exec",
-                AsyncMock(side_effect=FileNotFoundError("resumed")),
+                AsyncMock(side_effect=FileNotFoundError("cvnt")),
             ):
                 with pytest.raises(AppError) as exc_info:
                     await renderer.render(

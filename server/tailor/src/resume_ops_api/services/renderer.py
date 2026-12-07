@@ -11,9 +11,9 @@ from resume_ops_api.core.exceptions import AppError
 
 # Single-page PDFs (the default) are rendered with `cvnt export --single-page`.
 # Multi-page PDFs (when `meta.multiPage` is truthy or `meta.singlePage` is
-# explicitly false) are rendered with `resumed export`.
+# explicitly false) are rendered with `cvnt export` (without `--single-page`).
 #
-# Both `cvnt` and `resumed` are pure ESM, and Node.js ignores NODE_PATH for `import()`, so a
+# `cvnt` is pure ESM, and Node.js ignores NODE_PATH for `import()`, so a
 # theme installed only under these directories would fail to load by bare
 # name. Resolve such themes to an absolute file URL instead; anything else
 # is passed through for normal node_modules resolution (global install or
@@ -137,11 +137,9 @@ class ResumeRenderer:
     def __init__(
         self,
         cvnt_binary: str = "cvnt",
-        resumed_binary: str = "resumed",
         theme_search_paths: tuple[Path, ...] | None = None,
     ) -> None:
         self.cvnt_binary = cvnt_binary
-        self.resumed_binary = resumed_binary
         # Resolved lazily so a DATA_DIR set after import (e.g. by the
         # packaged launchers) is still honoured.
         self.theme_search_paths = (
@@ -166,11 +164,7 @@ class ResumeRenderer:
     async def render(self, *, resume: dict, theme: str, output_dir: Path) -> Path:
         meta = resume.get("meta") if isinstance(resume.get("meta"), dict) else {}
         is_multi_page = bool(meta.get("multiPage", False) or (meta.get("singlePage") is False))
-        binary = (
-            self._resolve_binary(self.resumed_binary)
-            if is_multi_page
-            else self._resolve_binary(self.cvnt_binary)
-        )
+        binary = self._resolve_binary(self.cvnt_binary)
         output_dir.mkdir(parents=True, exist_ok=True)
         input_path = output_dir / "resume.json"
         pdf_path = output_dir / "output.pdf"
@@ -182,34 +176,26 @@ class ResumeRenderer:
         paths = [p for p in extra_paths + existing_node_path.split(":") if p]
         env["NODE_PATH"] = ":".join(dict.fromkeys(paths))
 
-        # Both `cvnt` and `resumed` load themes via ESM `import()`, which
-        # ignores NODE_PATH, so user-installed themes resolve to a file URL.
+        # `cvnt` loads themes via ESM `import()`, which ignores NODE_PATH,
+        # so user-installed themes resolve to a file URL.
         theme_spec = _resolve_theme_spec(theme, self.theme_search_paths)
-        if is_multi_page:
-            argv = [
-                binary,
-                "export",
-                str(input_path),
-                "-o",
-                str(pdf_path),
-                "--theme",
-                theme_spec,
+        argv = [
+            binary,
+            "export",
+            str(input_path),
+            "-o",
+            str(pdf_path),
+            "--theme",
+            theme_spec,
+        ]
+        if not is_multi_page:
+            argv.append("--single-page")
+        argv.extend(
+            [
                 "--puppeteer-arg=--no-sandbox",
                 "--puppeteer-arg=--disable-setuid-sandbox",
             ]
-        else:
-            argv = [
-                binary,
-                "export",
-                str(input_path),
-                "-o",
-                str(pdf_path),
-                "--theme",
-                theme_spec,
-                "--single-page",
-                "--puppeteer-arg=--no-sandbox",
-                "--puppeteer-arg=--disable-setuid-sandbox",
-            ]
+        )
 
         try:
             process = await asyncio.create_subprocess_exec(

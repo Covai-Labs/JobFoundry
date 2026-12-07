@@ -27,11 +27,10 @@ RUN apt-get update \
         fonts-liberation fonts-noto-color-emoji \
     # Exact versions so the render toolchain is reproducible, and
     # --ignore-scripts because no package here needs lifecycle hooks: Chromium
-    # is the system one, and resumed/themes ship prebuilt.
+    # is the system one, and themes ship prebuilt.
     && npm install -g --ignore-scripts \
-        puppeteer@25.17.0 \
-        @deadrat/cvnt@0.1.0 \
-        resumed@7.1.0 \
+        puppeteer@26.0.0 \
+        @deadrat/cvnt@0.1.1 \
         jsonresume-theme-folio@2.0.0 \
         jsonresume-theme-stackoverflow@3.3.0 \
         jsonresume-theme-pro@0.2.0 \
