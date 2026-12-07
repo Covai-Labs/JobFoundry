@@ -36,7 +36,7 @@ It then:
 - keeps protected fields unchanged
 - tailors only allowed sections
 - validates the final output against the JSON Resume schema
-- renders a PDF using `cvnt export --single-page` (default) or `resumed export`
+- renders a PDF using `cvnt export --single-page` (default) or `cvnt export`
   when multi-page pagination is requested (`meta.multiPage` or `meta.singlePage: false`)
   for any allowed theme (bundled or user-installed under `/data/themes`)
 
@@ -340,9 +340,9 @@ podman run --rm \
     --jd ./target-job.md \
     --output ./tailored-resume.pdf
 
-# Or natively (requires global npm install of @deadrat/cvnt, resumed, puppeteer & themes):
+# Or natively (requires global npm install of @deadrat/cvnt, puppeteer & themes):
 uv pip install -e .
-npm install -g @deadrat/cvnt resumed puppeteer jsonresume-theme-folio jsonresume-theme-stackoverflow
+npm install -g @deadrat/cvnt puppeteer jsonresume-theme-folio jsonresume-theme-stackoverflow
 resume-ops --resume master-resume.json --jd target-job.md --output ./tailored-resume.pdf
 ```
 
@@ -352,7 +352,7 @@ resume-ops --resume master-resume.json --jd target-job.md --output ./tailored-re
 - Background execution is single-process and intended for one API worker
 - Theme support is allowlist-based (`ALLOWED_THEMES`), not dynamic package installation at request time.
   Install extra theme packages into `/data/themes` (on `NODE_PATH`) and add their names to the allowlist.
-- The service relies on `cvnt` and `resumed` being installed in the runtime environment
+- The service relies on `cvnt` being installed in the runtime environment
 
 ## License
 

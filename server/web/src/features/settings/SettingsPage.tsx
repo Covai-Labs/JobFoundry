@@ -3627,7 +3627,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                         className="input-text"
                       >
                         <option value="single">Single Page (cvnt — fits content to 1 page)</option>
-                        <option value="multi">Multi-Page (resumed — standard pagination)</option>
+                        <option value="multi">Multi-Page (standard pagination)</option>
                       </select>
                     </div>
 
