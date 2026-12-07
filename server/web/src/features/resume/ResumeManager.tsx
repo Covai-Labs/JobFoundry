@@ -405,9 +405,27 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
   };
 
+  const stripEmptyOptionalUrls = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map((item) => stripEmptyOptionalUrls(item));
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([k, v]) => {
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') return false;
+            if (k === 'url' && typeof v === 'string' && v.trim() === '') return false;
+            return true;
+          })
+          .map(([k, v]) => [k, stripEmptyOptionalUrls(v)])
+      );
+    }
+    return value;
+  };
+
   const validateJson = (text: string): boolean => {
     try {
-      const parsed = JSON.parse(text);
+      const parsed = stripEmptyOptionalUrls(JSON.parse(text));
       const isValid = schemaValidator(parsed);
       if (!isValid && schemaValidator.errors) {
         const errors = schemaValidator.errors.map(
@@ -430,7 +448,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     const isValid = validateJson(text);
     if (isValid) {
       try {
-        setParsedResume(JSON.parse(text));
+        setParsedResume(stripEmptyOptionalUrls(JSON.parse(text)) as ResumeData);
       } catch {
         // syntax error handled in validateJson
       }
@@ -520,9 +538,10 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
         try {
           const parsed = JSON.parse(content);
           if (parsed && typeof parsed === 'object') {
-            const isValid = schemaValidator(parsed);
+            const normalized = stripEmptyOptionalUrls(parsed);
+            const isValid = schemaValidator(normalized);
             if (isValid) {
-              setExtractedResume(parsed as ResumeData);
+              setExtractedResume(normalized as ResumeData);
               setLoadedFile({ name: file.name, size: formatFileSize(file.size) });
               setRawResumeText(content);
               setConvertStep('review');

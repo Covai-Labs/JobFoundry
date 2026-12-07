@@ -451,19 +451,19 @@ describe('ResumeManager', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('validates uploaded JSON file against schema and displays error if invalid', async () => {
+  const openJsonUploadInput = async () => {
     vi.spyOn(api, 'getResumes').mockResolvedValue([mockResume]);
-
     render(<ResumeManager />);
-
     await waitFor(() => {
       expect(screen.getByDisplayValue('Alex Mercer')).toBeDefined();
     });
-
     fireEvent.click(screen.getByRole('button', { name: /Import Options/i }));
     fireEvent.click(screen.getByRole('button', { name: /AI Convert Raw Resume/i }));
+    return screen.getByLabelText(/Browse File/i);
+  };
 
-    const fileInput = screen.getByLabelText(/Browse File/i);
+  it('validates uploaded JSON file against schema and displays error if invalid', async () => {
+    const fileInput = await openJsonUploadInput();
     expect(fileInput).toBeDefined();
 
     const invalidJsonFile = new File(['{"basics": {"email": "not-an-email"}}'], 'invalid.json', {
@@ -474,6 +474,27 @@ describe('ResumeManager', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Invalid JSON Resume schema/i)).toBeDefined();
+    });
+  });
+
+  it('strips empty-string optional url fields on JSON file upload before schema check', async () => {
+    const fileInput = await openJsonUploadInput();
+    const validWithEmptyUrl = new File(
+      [
+        JSON.stringify({
+          basics: { name: 'Bob', url: '' },
+          work: [{ name: 'Acme', position: 'Engineer', url: '' }],
+        }),
+      ],
+      'resume.json',
+      { type: 'application/json' }
+    );
+
+    fireEvent.change(fileInput, { target: { files: [validWithEmptyUrl] } });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Invalid JSON Resume schema/i)).toBeNull();
+      expect(screen.getByText('Review Converted Resume')).toBeDefined();
     });
   });
 

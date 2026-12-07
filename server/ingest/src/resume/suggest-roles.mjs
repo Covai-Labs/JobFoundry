@@ -5,7 +5,11 @@
  */
 
 import { safeFetch } from '../security/ssrf.mjs';
-import { defaultBaseForProvider, inferProviderFromModel } from '../settings/llm-resolve.mjs';
+import {
+  defaultBaseForProvider,
+  inferProviderFromModel,
+  resolveEffectiveModelForBase,
+} from '../settings/llm-resolve.mjs';
 
 function formatWorkExperience(work) {
   if (!Array.isArray(work) || work.length === 0) return '';
@@ -246,10 +250,7 @@ export async function suggestRolesFromResume({
   const effectiveProvider = provider || inferProviderFromModel(model) || 'openrouter';
   const effectiveBase =
     apiBase || defaultBaseForProvider(effectiveProvider, model) || 'https://openrouter.ai/api/v1';
-  let cleanModel = model;
-  if (effectiveProvider === 'openrouter' && cleanModel.startsWith('openrouter/')) {
-    cleanModel = cleanModel.replace('openrouter/', '');
-  }
+  const cleanModel = resolveEffectiveModelForBase(model, effectiveBase);
 
   const prompt = `You are an expert talent acquisition strategist and technical recruiter.
 Analyze the candidate's master resume details below.

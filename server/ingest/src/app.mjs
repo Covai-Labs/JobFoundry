@@ -1161,7 +1161,10 @@ export function buildApp({
         const id = m.id;
         let formattedId = id;
         if (effectiveProvider === 'openrouter') {
-          formattedId = id.startsWith('openrouter/') ? id : `openrouter/${id}`;
+          formattedId =
+            id === 'openrouter/free' || id === 'openrouter/auto' || !id.startsWith('openrouter/')
+              ? `openrouter/${id}`
+              : id;
         } else if (effectiveProvider === 'groq' && !id.startsWith('groq/')) {
           formattedId = `groq/${id}`;
         } else if (effectiveProvider === 'deepseek' && !id.startsWith('deepseek/')) {

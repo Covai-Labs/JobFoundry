@@ -14,6 +14,31 @@ addFormatsFn(ajv);
 const schemaValidator = ajv.compile(resumeSchema);
 
 /**
+ * Recursively strips empty-string optional `url` fields from a resume object
+ * so `ajv-formats` URI validation does not reject blank URLs.
+ *
+ * @param {unknown} value
+ * @returns {unknown}
+ */
+export function stripEmptyOptionalUrls(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripEmptyOptionalUrls(item));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([k, v]) => {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') return false;
+          if (k === 'url' && typeof v === 'string' && v.trim() === '') return false;
+          return true;
+        })
+        .map(([k, v]) => [k, stripEmptyOptionalUrls(v)])
+    );
+  }
+  return value;
+}
+
+/**
  * Validate a candidate resume against the JSON Resume v1.0.0 schema.
  *
  * @param {string|object} input - Raw JSON string or parsed object representing a resume.
@@ -34,8 +59,10 @@ export function validateResumeJson(input) {
     throw new Error('Resume must be a JSON string or object');
   }
 
+  const normalized = stripEmptyOptionalUrls(parsed);
+
   // Schema validation against JSON Resume v1.0.0
-  const isValid = schemaValidator(parsed);
+  const isValid = schemaValidator(normalized);
   if (!isValid && schemaValidator.errors) {
     const errorDetails = schemaValidator.errors
       .map((err) => `${err.instancePath || '/'} ${err.message}`)
@@ -43,7 +70,7 @@ export function validateResumeJson(input) {
     throw new Error(`JSON Resume validation failed: ${errorDetails}`);
   }
 
-  return parsed;
+  return normalized;
 }
 
 export function getUserResumes(db, userId) {

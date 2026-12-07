@@ -32,6 +32,25 @@ test('validateResumeJson checks JSON Resume v1.0.0 schema compliance', () => {
   // Non-JSON string throws
   assert.throws(() => validateResumeJson('not-json'), /Invalid JSON/);
 
+  // Empty-string optional url fields are stripped before schema validation
+  const withEmptyUrls = validateResumeJson({
+    basics: {
+      name: 'Bob',
+      url: '',
+      profiles: [{ network: 'GitHub', username: 'bob', url: '   ' }],
+    },
+    work: [
+      {
+        name: 'Acme',
+        position: 'Engineer',
+        url: '',
+      },
+    ],
+  });
+  assert.equal('url' in withEmptyUrls.basics, false);
+  assert.equal('url' in withEmptyUrls.basics.profiles[0], false);
+  assert.equal('url' in withEmptyUrls.work[0], false);
+
   // Invalid email format throws
   assert.throws(
     () =>

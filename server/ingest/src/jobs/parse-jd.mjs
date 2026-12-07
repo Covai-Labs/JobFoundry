@@ -5,6 +5,7 @@
 
 import { safeFetch } from '../security/ssrf.mjs';
 import { extractSkills, canonicalize } from '../vendored/skill-extract.mjs';
+import { resolveEffectiveModelForBase } from '../settings/llm-resolve.mjs';
 
 function cleanText(text) {
   if (!text || typeof text !== 'string') return '';
@@ -147,7 +148,7 @@ ${text.slice(0, 20000)}
 
   // Standard chat completions API
   const endpoint = `${apiBase.replace(/\/$/, '')}/chat/completions`;
-  const cleanModel = model.startsWith('openrouter/') ? model.replace('openrouter/', '') : model;
+  const cleanModel = resolveEffectiveModelForBase(model, apiBase);
 
   const res = await safeFetch(endpoint, {
     method: 'POST',

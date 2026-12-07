@@ -86,6 +86,36 @@ export function normalizeApiBase(value) {
 }
 
 /**
+ * Normalizes a model identifier for the target endpoint:
+ * - Maps OpenRouter's native router shorthand (`openrouter/free`, `openrouter/auto`)
+ *   to its canonical LiteLLM identifier (`openrouter/openrouter/free`, `openrouter/openrouter/auto`).
+ * - When calling OpenRouter directly (`https://openrouter.ai/api/v1`), strips the
+ *   leading `openrouter/` LiteLLM provider prefix so OpenRouter receives its native ID.
+ * - When calling LiteLLM or another gateway, preserves the full LiteLLM model ID.
+ *
+ * @param {string} model
+ * @param {string} [apiBase]
+ * @returns {string}
+ */
+export function resolveEffectiveModelForBase(model, apiBase = '') {
+  let effectiveModel = String(model || '').trim();
+  if (effectiveModel === 'openrouter/free') {
+    effectiveModel = 'openrouter/openrouter/free';
+  } else if (effectiveModel === 'openrouter/auto') {
+    effectiveModel = 'openrouter/openrouter/auto';
+  }
+
+  const normalizedBase = normalizeApiBase(apiBase);
+  if (
+    normalizedBase === PROVIDER_DEFAULT_BASES.openrouter &&
+    effectiveModel.startsWith('openrouter/')
+  ) {
+    return effectiveModel.slice('openrouter/'.length);
+  }
+  return effectiveModel;
+}
+
+/**
  * Returns the public endpoint for an explicitly selected provider.
  *
  * An unknown / unsupported provider resolves to '' so LiteLLM routes from the
