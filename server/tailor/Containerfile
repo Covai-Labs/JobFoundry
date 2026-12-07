@@ -28,9 +28,9 @@ RUN apt-get update \
     # Exact versions so the render toolchain is reproducible, and
     # --ignore-scripts because no package here needs lifecycle hooks: Chromium
     # is the system one, and resumed/themes ship prebuilt.
-    && npm install -g --ignore-scripts \
-        puppeteer@25.17.0 \
-        @deadrat/cvnt@0.1.0 \
+    && npm install -g --ignore-scripts --force \
+        puppeteer@26.0.0 \
+        @deadrat/cvnt@0.1.1 \
         resumed@7.1.0 \
         jsonresume-theme-folio@2.0.0 \
         jsonresume-theme-stackoverflow@3.3.0 \
