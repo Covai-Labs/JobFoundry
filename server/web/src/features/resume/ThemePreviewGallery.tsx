@@ -1,7 +1,7 @@
 /* eslint-disable no-unused-vars */
 import React, { useState } from 'react';
 import { THEME_CATALOG, ThemeMetadata, findThemeMetadata } from './themeCatalog';
-import { Check, Download, Star, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Check, Download, ExternalLink, Star, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
 export interface ThemePreviewGalleryProps {
   activeTheme: string;
@@ -14,6 +14,7 @@ export interface ThemePreviewGalleryProps {
   previewError?: string | null;
   onRetryPreview?: () => void;
   onDownloadPdf?: (_slug: string) => void;
+  onOpenPdfNewTab?: (_slug: string) => void;
   isSavingDefault?: boolean;
   pageMode?: 'single' | 'multi';
   onPageModeChange?: (_mode: 'single' | 'multi') => void;
@@ -29,6 +30,7 @@ export const ThemePreviewGallery: React.FC<ThemePreviewGalleryProps> = ({
   previewError,
   onRetryPreview,
   onDownloadPdf,
+  onOpenPdfNewTab,
   isSavingDefault = false,
   pageMode = 'single',
   onPageModeChange,
@@ -380,6 +382,20 @@ export const ThemePreviewGallery: React.FC<ThemePreviewGalleryProps> = ({
                 <Check style={{ width: '0.875rem', height: '0.875rem' }} />
                 Current Default
               </span>
+            )}
+
+            {onOpenPdfNewTab && (
+              <button
+                type="button"
+                onClick={() => onOpenPdfNewTab(selectedTheme)}
+                disabled={previewLoading || Boolean(previewError)}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                title="Open preview PDF in a new tab"
+              >
+                <ExternalLink style={{ width: '0.875rem', height: '0.875rem' }} />
+                Open in New Tab
+              </button>
             )}
 
             {onDownloadPdf && (

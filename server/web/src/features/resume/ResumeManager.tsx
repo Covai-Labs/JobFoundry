@@ -340,13 +340,17 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const safeFilenamePart = (value: string) =>
     value.replace(/[^a-z0-9._ -]+/gi, '_').trim() || 'Resume';
 
+  const getPreviewPdfBlob = async (themeSlug: string): Promise<Blob> => {
+    const cached = previewBlob.current;
+    if (cached && cached.theme === themeSlug && cached.pageMode === pageMode) {
+      return cached.blob;
+    }
+    return api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+  };
+
   const handleDownloadPreviewPdf = async (themeSlug: string) => {
     try {
-      const cached = previewBlob.current;
-      const blob =
-        cached && cached.theme === themeSlug && cached.pageMode === pageMode
-          ? cached.blob
-          : await api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+      const blob = await getPreviewPdfBlob(themeSlug);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -359,6 +363,21 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg || 'Failed to download preview PDF');
+    }
+  };
+
+  const handleOpenPreviewInNewTab = async (themeSlug: string) => {
+    try {
+      const blob = await getPreviewPdfBlob(themeSlug);
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      // Delay revocation so the new tab's PDF viewer has time to stream the blob.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(url);
+      }, 60_000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || 'Failed to open preview PDF in new tab');
     }
   };
 
@@ -1569,6 +1588,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
               void loadThemePreview(selectedTheme, pageMode);
             }}
             onDownloadPdf={handleDownloadPreviewPdf}
+            onOpenPdfNewTab={handleOpenPreviewInNewTab}
             isSavingDefault={savingDefaultTheme}
             pageMode={pageMode}
             onPageModeChange={handlePageModeChange}

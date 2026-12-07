@@ -491,6 +491,12 @@ h6 {
   padding: 1.5rem 2rem;
 }
 
+.main-content:has(.settings-container) {
+  max-width: none;
+  margin: 0;
+  padding: 1rem 1.25rem;
+}
+
 /* Stats Bar */
 .stats-grid {
   display: grid;
@@ -599,10 +605,10 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
 
 /* Settings 2-Column Vertical Layout */
 .settings-container {
-  max-width: 1720px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
-  padding: 1rem 1rem 4rem;
+  margin: 0;
+  padding: 0 0 4rem;
 }
 
 .settings-header {
@@ -622,7 +628,7 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
 
 .settings-layout {
   display: flex;
-  gap: 2rem;
+  gap: 1.5rem;
   align-items: flex-start;
 }
 
@@ -639,8 +645,60 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 1.25rem 0.85rem;
+  padding: 1rem 0.85rem 1.25rem;
   box-shadow: var(--shadow-card);
+  transition: width 0.15s ease, padding 0.15s ease;
+}
+
+.settings-sidebar-toggle-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -0.5rem;
+}
+
+.settings-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-sidebar-toggle:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+  border-color: var(--border-subtle);
+}
+
+.settings-sidebar.collapsed {
+  width: 58px;
+  padding: 1rem 0.45rem 1.25rem;
+  align-items: center;
+}
+
+.settings-sidebar.collapsed .settings-sidebar-toggle-row {
+  justify-content: center;
+}
+
+.settings-sidebar.collapsed .settings-nav-group {
+  width: 100%;
+  align-items: center;
+}
+
+.settings-sidebar.collapsed .settings-nav-group-title,
+.settings-sidebar.collapsed .settings-nav-label {
+  display: none;
+}
+
+.settings-sidebar.collapsed .settings-nav-item {
+  justify-content: center;
+  padding: 0.6rem;
 }
 
 /* Resume Manager Dual Grid Layout */
@@ -716,12 +774,24 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
     flex-direction: column;
     gap: 1.25rem;
   }
-  .settings-sidebar {
+  .settings-sidebar,
+  .settings-sidebar.collapsed {
     width: 100%;
     position: static;
     flex-direction: row;
     overflow-x: auto;
     padding: 0.75rem;
+    align-items: stretch;
+  }
+  .settings-sidebar-toggle-row {
+    display: none;
+  }
+  .settings-sidebar.collapsed .settings-nav-label {
+    display: inline;
+  }
+  .settings-sidebar.collapsed .settings-nav-item {
+    justify-content: flex-start;
+    padding: 0.6rem 0.75rem;
   }
   .settings-nav-group-title {
     display: none;

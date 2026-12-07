@@ -53,6 +53,8 @@ import {
   Archive,
   Link2,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { ConnectionsManager } from './ConnectionsManager';
 import { ConnectionSelector } from './ConnectionSelector';
@@ -638,6 +640,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
     try {
       localStorage.removeItem('jobfoundry_dismiss_quick_setup');
     } catch {}
+  };
+
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('jobfoundry_settings_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('jobfoundry_settings_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
   };
 
   const handleTabChange = (tab: SettingsTab) => {
@@ -1982,7 +2002,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
 
       <div className="settings-layout">
         {/* Left Sidebar Navigation */}
-        <aside className="settings-sidebar">
+        <aside className={`settings-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+          <div className="settings-sidebar-toggle-row">
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              className="settings-sidebar-toggle"
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isSidebarCollapsed}
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
+          </div>
           {isQuickSetupDismissed && (
             <button
               type="button"
@@ -1999,8 +2031,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
               }}
               title="Reopen Quick Setup progression checklist"
             >
-              <Sparkles size={14} style={{ color: 'var(--accent-primary)' }} />
-              <span>Quick Setup Guide</span>
+              <Sparkles size={14} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+              <span className="settings-nav-label">Quick Setup Guide</span>
             </button>
           )}
           {/* GROUP 1: CORE SETUP & INTELLIGENCE */}
@@ -2010,29 +2042,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
               type="button"
               onClick={() => handleTabChange('gateway')}
               className={`settings-nav-item ${activeTab === 'gateway' ? 'active' : ''}`}
+              title="AI Engine & Models"
             >
-              <Cpu size={16} /> AI Engine & Models
+              <Cpu size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">AI Engine &amp; Models</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('profile')}
               className={`settings-nav-item ${activeTab === 'profile' ? 'active' : ''}`}
+              title="Master Profile & Resume"
             >
-              <FileText size={16} /> Master Profile & Resume
+              <FileText size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Master Profile &amp; Resume</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('scrapers')}
               className={`settings-nav-item ${activeTab === 'scrapers' ? 'active' : ''}`}
+              title="Search Filters & Scrapers"
             >
-              <Compass size={16} /> Search Filters & Scrapers
+              <Compass size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Search Filters &amp; Scrapers</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('sync')}
               className={`settings-nav-item ${activeTab === 'sync' ? 'active' : ''}`}
+              title="Extension Pairing & Sync"
             >
-              <Key size={16} /> Extension Pairing & Sync
+              <Key size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Extension Pairing &amp; Sync</span>
             </button>
           </div>
 
@@ -2043,57 +2083,71 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
               type="button"
               onClick={() => handleTabChange('connections')}
               className={`settings-nav-item ${activeTab === 'connections' ? 'active' : ''}`}
+              title="AI Connections"
             >
-              <Link2 size={16} /> AI Connections
+              <Link2 size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">AI Connections</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('scorer')}
               className={`settings-nav-item ${activeTab === 'scorer' ? 'active' : ''}`}
+              title="AI Fit Scorer"
             >
-              <Bot size={16} /> AI Fit Scorer
+              <Bot size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">AI Fit Scorer</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('tailor')}
               className={`settings-nav-item ${activeTab === 'tailor' ? 'active' : ''}`}
+              title="AI Resume Tailor"
             >
-              <Sliders size={16} /> AI Resume Tailor
+              <Sliders size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">AI Resume Tailor</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('copilot')}
               className={`settings-nav-item ${activeTab === 'copilot' ? 'active' : ''}`}
+              title="Copilot & Prompts"
             >
-              <Sparkles size={16} /> Copilot & Prompts
+              <Sparkles size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Copilot &amp; Prompts</span>
             </button>
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => handleTabChange('observability')}
                 className={`settings-nav-item ${activeTab === 'observability' ? 'active' : ''}`}
+                title="Observability & Tracing"
               >
-                <Activity size={16} /> Observability &amp; Tracing
+                <Activity size={16} style={{ flexShrink: 0 }} />
+                <span className="settings-nav-label">Observability &amp; Tracing</span>
               </button>
             )}
           </div>
 
           {/* GROUP 3: PREFERENCES & SYSTEM */}
           <div className="settings-nav-group">
-            <div className="settings-nav-group-title">System & UI</div>
+            <div className="settings-nav-group-title">System &amp; UI</div>
             <button
               type="button"
               onClick={() => handleTabChange('general')}
               className={`settings-nav-item ${activeTab === 'general' ? 'active' : ''}`}
+              title="Appearance & UI"
             >
-              <Palette size={16} /> Appearance & UI
+              <Palette size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Appearance &amp; UI</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabChange('system')}
               className={`settings-nav-item ${activeTab === 'system' ? 'active' : ''}`}
+              title="Telemetry & System"
             >
-              <Database size={16} /> Telemetry & System
+              <Database size={16} style={{ flexShrink: 0 }} />
+              <span className="settings-nav-label">Telemetry &amp; System</span>
             </button>
           </div>
         </aside>

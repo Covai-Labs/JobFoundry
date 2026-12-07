@@ -861,4 +861,30 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Quick Setup Progression')).toBeInTheDocument();
     expect(localStorage.getItem('jobfoundry_dismiss_quick_setup')).toBeNull();
   });
+
+  it('collapses and expands the settings sidebar with localStorage persistence', async () => {
+    localStorage.clear();
+    const { container } = renderComponent();
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading system configuration/i)).not.toBeInTheDocument();
+    });
+
+    const sidebar = container.querySelector('.settings-sidebar');
+    expect(sidebar).not.toBeNull();
+    expect(sidebar).not.toHaveClass('collapsed');
+
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
+
+    expect(sidebar).toHaveClass('collapsed');
+    expect(localStorage.getItem('jobfoundry_settings_sidebar_collapsed')).toBe('true');
+
+    const expandBtn = screen.getByRole('button', { name: 'Expand sidebar' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandBtn);
+
+    expect(sidebar).not.toHaveClass('collapsed');
+    expect(localStorage.getItem('jobfoundry_settings_sidebar_collapsed')).toBe('false');
+  });
 });
