@@ -114,6 +114,7 @@ const DROP_TEST_FILES = new Set([
 // its browser port from scripts/ports/ after the verbatim copy.
 const PORTED_PROVIDERS = new Set([
   '_http.mjs',
+  '_ip-guard.mjs',
   '_registry.mjs',
   '_profile-keywords.mjs',
   'local-parser.mjs',

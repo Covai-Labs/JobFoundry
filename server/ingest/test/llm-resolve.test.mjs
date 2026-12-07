@@ -7,6 +7,7 @@ import {
   defaultBaseForProvider,
   detectProviderFromModel,
   inferProviderFromModel,
+  resolveEffectiveModelForBase,
   resolveFeatureLlmConfig,
 } from '../src/settings/llm-resolve.mjs';
 import { createConnection, updateConnection } from '../src/settings/connections-store.mjs';
@@ -278,4 +279,44 @@ test('connection-based resolution: gateway and features reference named connecti
   assert.equal(scorerResolved.apiBase, 'https://api.groq.com/openai/v1');
   assert.equal(scorerResolved.apiKey, 'gsk-user-groq-key-123456');
   assert.equal(scorerResolved.model, 'groq/llama-3.3-70b-versatile');
+});
+
+test('resolveEffectiveModelForBase preserves LiteLLM prefixes and strips only for direct OpenRouter', () => {
+  // LiteLLM / custom gateway keeps full LiteLLM prefix and expands openrouter/free|auto
+  assert.equal(
+    resolveEffectiveModelForBase('openrouter/free', 'https://litellm.example.com/v1'),
+    'openrouter/openrouter/free'
+  );
+  assert.equal(
+    resolveEffectiveModelForBase('openrouter/auto', 'https://litellm.example.com/v1'),
+    'openrouter/openrouter/auto'
+  );
+  assert.equal(
+    resolveEffectiveModelForBase('openrouter/openrouter/free', 'https://litellm.example.com/v1'),
+    'openrouter/openrouter/free'
+  );
+  assert.equal(
+    resolveEffectiveModelForBase(
+      'openrouter/google/gemini-2.5-flash',
+      'https://litellm.example.com/v1'
+    ),
+    'openrouter/google/gemini-2.5-flash'
+  );
+
+  // Direct OpenRouter strips only the single leading LiteLLM openrouter/ prefix
+  assert.equal(
+    resolveEffectiveModelForBase('openrouter/free', 'https://openrouter.ai/api/v1/'),
+    'openrouter/free'
+  );
+  assert.equal(
+    resolveEffectiveModelForBase('openrouter/openrouter/free', 'https://openrouter.ai/api/v1'),
+    'openrouter/free'
+  );
+  assert.equal(
+    resolveEffectiveModelForBase(
+      'openrouter/google/gemini-2.5-flash',
+      'https://openrouter.ai/api/v1'
+    ),
+    'google/gemini-2.5-flash'
+  );
 });

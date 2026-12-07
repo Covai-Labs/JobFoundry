@@ -31,16 +31,22 @@
 // exempted. The proxy resolves the destination remotely, so its operator must
 // enforce the same public-address rule there; see README proxy setup.
 
-import { AsyncLocalStorage } from 'node:async_hooks';
+// Browser port: node:async_hooks is unavailable in extension service workers.
+// Provide a minimal no-op AsyncLocalStorage-compatible shim so top-level
+// evaluation succeeds and pure-JS IP/CIDR checks remain active.
 
 /**
- * Set while a provider HTTP request is in flight. The patched dns.lookup
- * validates resolved addresses only when this is entered, so loopback stays
- * usable everywhere else in the process.
- *
- * @type {AsyncLocalStorage<{ url: string }>}
+ * Set while a provider HTTP request is in flight. In the browser extension
+ * build, `dns.lookup` patching is not used, so this is a no-op context.
  */
-export const providerFetchContext = new AsyncLocalStorage();
+export const providerFetchContext = {
+  getStore() {
+    return undefined;
+  },
+  run(_store, fn) {
+    return fn();
+  },
+};
 
 /** Is a provider request in flight on this async path? */
 export function inProviderFetch() {
