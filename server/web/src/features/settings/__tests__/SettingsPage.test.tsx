@@ -887,4 +887,19 @@ describe('SettingsPage', () => {
     expect(sidebar).not.toHaveClass('collapsed');
     expect(localStorage.getItem('jobfoundry_settings_sidebar_collapsed')).toBe('false');
   });
+
+  it('restores collapsed sidebar state from localStorage on initial mount', async () => {
+    localStorage.setItem('jobfoundry_settings_sidebar_collapsed', 'true');
+    const { container } = renderComponent();
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading system configuration/i)).not.toBeInTheDocument();
+    });
+
+    const sidebar = container.querySelector('.settings-sidebar');
+    expect(sidebar).toHaveClass('collapsed');
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+  });
 });

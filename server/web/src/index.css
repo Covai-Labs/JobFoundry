@@ -647,7 +647,9 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
   border-radius: var(--radius-lg);
   padding: 1rem 0.85rem 1.25rem;
   box-shadow: var(--shadow-card);
-  transition: width 0.15s ease, padding 0.15s ease;
+  transition:
+    width 0.15s ease,
+    padding 0.15s ease;
 }
 
 .settings-sidebar-toggle-row {
@@ -788,6 +790,10 @@ html.light[data-theme-accent='amber'] .auth-switch-link {
   }
   .settings-sidebar.collapsed .settings-nav-label {
     display: inline;
+  }
+  .settings-sidebar.collapsed .settings-nav-group {
+    width: auto;
+    align-items: stretch;
   }
   .settings-sidebar.collapsed .settings-nav-item {
     justify-content: flex-start;
