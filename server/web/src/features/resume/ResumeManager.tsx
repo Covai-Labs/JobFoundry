@@ -142,9 +142,12 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
-  const previewBlob = useRef<{ theme: string; pageMode: 'single' | 'multi'; blob: Blob } | null>(
-    null
-  );
+  const previewBlob = useRef<{
+    theme: string;
+    pageMode: 'single' | 'multi';
+    resume: Record<string, unknown>;
+    blob: Blob;
+  } | null>(null);
   const previewRequestId = useRef<number>(0);
   const pageModeDirty = useRef<boolean>(false);
   const pageModeRequestId = useRef<number>(0);
@@ -267,7 +270,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
         const url = window.URL.createObjectURL(blob);
         if (previewObjectUrl.current) window.URL.revokeObjectURL(previewObjectUrl.current);
         previewObjectUrl.current = url;
-        previewBlob.current = { theme: themeSlug, pageMode: mode, blob };
+        previewBlob.current = { theme: themeSlug, pageMode: mode, resume: parsedResume, blob };
         setPreviewUrl(url);
       } catch (err: unknown) {
         if (requestId !== previewRequestId.current) return;
@@ -340,13 +343,28 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const safeFilenamePart = (value: string) =>
     value.replace(/[^a-z0-9._ -]+/gi, '_').trim() || 'Resume';
 
+  const getCachedPreviewBlob = (themeSlug: string): Blob | null => {
+    const cached = previewBlob.current;
+    if (
+      cached &&
+      cached.theme === themeSlug &&
+      cached.pageMode === pageMode &&
+      cached.resume === parsedResume
+    ) {
+      return cached.blob;
+    }
+    return null;
+  };
+
+  const getPreviewPdfBlob = async (themeSlug: string): Promise<Blob> => {
+    const cached = getCachedPreviewBlob(themeSlug);
+    if (cached) return cached;
+    return api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+  };
+
   const handleDownloadPreviewPdf = async (themeSlug: string) => {
     try {
-      const cached = previewBlob.current;
-      const blob =
-        cached && cached.theme === themeSlug && cached.pageMode === pageMode
-          ? cached.blob
-          : await api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+      const blob = await getPreviewPdfBlob(themeSlug);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -359,6 +377,31 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg || 'Failed to download preview PDF');
+    }
+  };
+
+  const openBlobInNewTab = (blob: Blob) => {
+    const url = window.URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    // Delay revocation so the new tab's PDF viewer has time to stream the blob.
+    window.setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 60_000);
+  };
+
+  const handleOpenPreviewInNewTab = async (themeSlug: string) => {
+    // Open synchronously when cached to preserve transient user activation.
+    const cached = getCachedPreviewBlob(themeSlug);
+    if (cached) {
+      openBlobInNewTab(cached);
+      return;
+    }
+    try {
+      const blob = await api.getMasterResumePreviewPdf(themeSlug, parsedResume, pageMode);
+      openBlobInNewTab(blob);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg || 'Failed to open preview PDF in new tab');
     }
   };
 
@@ -1569,6 +1612,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
               void loadThemePreview(selectedTheme, pageMode);
             }}
             onDownloadPdf={handleDownloadPreviewPdf}
+            onOpenPdfNewTab={handleOpenPreviewInNewTab}
             isSavingDefault={savingDefaultTheme}
             pageMode={pageMode}
             onPageModeChange={handlePageModeChange}

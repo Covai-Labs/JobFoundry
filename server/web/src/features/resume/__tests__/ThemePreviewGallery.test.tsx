@@ -107,4 +107,49 @@ describe('ThemePreviewGallery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Multi-Page' }));
     expect(onPageModeChange).toHaveBeenCalledWith('multi');
   });
+
+  it('triggers onOpenPdfNewTab when Open in New Tab is clicked and disables during loading or error', () => {
+    const onOpenPdfNewTab = vi.fn();
+    const { rerender } = render(
+      <ThemePreviewGallery
+        activeTheme="jsonresume-theme-folio"
+        selectedTheme="jsonresume-theme-even"
+        onSelectTheme={vi.fn()}
+        onSetDefaultTheme={vi.fn()}
+        previewPdfUrl="blob:http://localhost/preview"
+        onOpenPdfNewTab={onOpenPdfNewTab}
+      />
+    );
+
+    const openBtn = screen.getByRole('button', { name: /Open in New Tab/i });
+    expect(openBtn).toBeEnabled();
+    fireEvent.click(openBtn);
+    expect(onOpenPdfNewTab).toHaveBeenCalledWith('jsonresume-theme-even');
+
+    rerender(
+      <ThemePreviewGallery
+        activeTheme="jsonresume-theme-folio"
+        selectedTheme="jsonresume-theme-even"
+        onSelectTheme={vi.fn()}
+        onSetDefaultTheme={vi.fn()}
+        previewPdfUrl={null}
+        previewLoading={true}
+        onOpenPdfNewTab={onOpenPdfNewTab}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Open in New Tab/i })).toBeDisabled();
+
+    rerender(
+      <ThemePreviewGallery
+        activeTheme="jsonresume-theme-folio"
+        selectedTheme="jsonresume-theme-even"
+        onSelectTheme={vi.fn()}
+        onSetDefaultTheme={vi.fn()}
+        previewPdfUrl={null}
+        previewError="Render failed"
+        onOpenPdfNewTab={onOpenPdfNewTab}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Open in New Tab/i })).toBeDisabled();
+  });
 });
