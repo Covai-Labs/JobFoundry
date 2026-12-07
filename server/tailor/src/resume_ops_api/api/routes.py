@@ -78,7 +78,7 @@ async def list_themes(container: ServiceContainer = Depends(get_container)) -> T
 
 # Preview cache policy. PDFs live in content-addressed directories under
 # `DATA_DIR/artifacts/master-previews` and are pruned opportunistically.
-PREVIEW_CACHE_VERSION = "1"
+PREVIEW_CACHE_VERSION = "2"
 PREVIEW_CACHE_MAX_DIRS = 64
 PREVIEW_CACHE_TTL_SECONDS = 7 * 24 * 3600
 PREVIEW_PRUNE_INTERVAL_SECONDS = 3600
