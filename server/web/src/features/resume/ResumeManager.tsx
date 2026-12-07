@@ -412,10 +412,18 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+          continue;
+        }
         if (k === 'url' && typeof v === 'string' && v.trim() === '') {
           continue;
         }
-        out[k] = stripEmptyOptionalUrls(v);
+        Object.defineProperty(out, k, {
+          value: stripEmptyOptionalUrls(v),
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
       }
       return out;
     }
@@ -447,7 +455,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     const isValid = validateJson(text);
     if (isValid) {
       try {
-        setParsedResume(JSON.parse(text));
+        setParsedResume(stripEmptyOptionalUrls(JSON.parse(text)) as ResumeData);
       } catch {
         // syntax error handled in validateJson
       }

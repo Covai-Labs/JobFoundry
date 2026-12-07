@@ -230,7 +230,8 @@ export function isBlockedAddress(address) {
   // ways: comparing the string with '::' let the other three through, and
   // `lib/egress-proxy.mjs` hands a raw CONNECT authority here without URL
   // parsing, so the spelling is the caller's to choose.
-  if (groups.every((group) => group === 0) || normalized === '::1') return true;
+  const isLoopback = groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1;
+  if (groups.every((group) => group === 0) || isLoopback || normalized === '::1') return true;
   if (/^f[cd]/.test(normalized)) return true;                    // fc00::/7 unique local
   if (/^fe[89ab]/.test(normalized)) return true;                 // fe80::/10 link-local
   if (/^ff/.test(normalized)) return true;                       // ff00::/8 multicast

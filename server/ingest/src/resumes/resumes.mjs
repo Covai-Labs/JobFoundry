@@ -27,10 +27,18 @@ export function stripEmptyOptionalUrls(value) {
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+        continue;
+      }
       if (k === 'url' && typeof v === 'string' && v.trim() === '') {
         continue;
       }
-      out[k] = stripEmptyOptionalUrls(v);
+      Object.defineProperty(out, k, {
+        value: stripEmptyOptionalUrls(v),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return out;
   }
