@@ -22,10 +22,12 @@ Capture jobs from 100+ boards as you browse. Get instant fit scores. Generate tr
 
 ---
 
-<!-- TODO: Replace with demo GIF/video once recorded -->
-<!-- Recommended: 10-second loop: browse a job page → extension captures it → fit score appears → 1-click tailored resume -->
 <p align="center">
-  <em>🎬 Demo video coming soon.</em>
+  <a href="https://youtu.be/tcZ-kSHtYfo">
+    <img src="https://img.youtube.com/vi/tcZ-kSHtYfo/maxresdefault.jpg" alt="JobFoundry Demo Video" width="720" />
+  </a>
+  <br />
+  <em>🎬 <a href="https://youtu.be/tcZ-kSHtYfo">Watch the JobFoundry demo on YouTube</a></em>
 </p>
 
 ---
