@@ -335,7 +335,7 @@ if [ ! -x "$APPIMAGETOOL" ]; then
 fi
 export ARCH
 export APPIMAGE_EXTRACT_AND_RUN=1
-(cd "$BUILD_DIR" && "$APPIMAGETOOL" --no-appstream "$(basename "$APPDIR")" "$OUTPUT_DIR/$APPIMAGE_NAME")
+(cd "$BUILD_DIR" && "$APPIMAGETOOL" "$(basename "$APPDIR")" "$OUTPUT_DIR/$APPIMAGE_NAME")
 
 echo ""
 echo "[appimage] done."

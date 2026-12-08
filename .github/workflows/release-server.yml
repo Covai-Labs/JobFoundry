@@ -24,7 +24,7 @@ jobs:
 
       - name: Install build prerequisites
         run: |
-          dnf -q -y install file unzip xz libatomic nspr nss nss-util cairo pango atk at-spi2-atk \
+          dnf -q -y install appstream file unzip xz libatomic nspr nss nss-util cairo pango atk at-spi2-atk \
             cups-libs libdrm mesa-libgbm alsa-lib libX11 libXcomposite libXdamage \
             libXext libXfixes libXrandr libxshmfence libxkbcommon
 
