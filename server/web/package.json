@@ -17,7 +17,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.18.7",
-    "unpdf": "^2.2.1"
+    "unpdf": "^3.0.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",
