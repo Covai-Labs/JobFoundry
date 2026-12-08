@@ -512,13 +512,23 @@ class JobStore:
         else:
             status = "rejected_by_score"
 
-        fit_notes = json.dumps({
+        fit_notes_payload: dict[str, Any] = {
             "reasoning": result.reasoning,
             "matching_skills": result.matching_skills,
             "missing_skills": result.missing_skills,
             "is_valid_job": is_valid,
             "is_truncated": getattr(result, "is_truncated", False),
-        })
+        }
+        # Keep LLM-sanitized fields isolated per-user in fit_notes rather than
+        # mutating the shared `jobs` row, since the scoring prompt includes the
+        # user's private resume and candidate facts.
+        if getattr(result, "clean_description", None) and result.clean_description.strip():
+            fit_notes_payload["clean_description"] = result.clean_description.strip()
+        if getattr(result, "clean_title", None) and result.clean_title.strip():
+            fit_notes_payload["clean_title"] = result.clean_title.strip()
+        if getattr(result, "clean_company", None) and result.clean_company.strip():
+            fit_notes_payload["clean_company"] = result.clean_company.strip()
+        fit_notes = json.dumps(fit_notes_payload)
 
         self.conn.execute(
             """
@@ -532,32 +542,6 @@ class JobStore:
             """,
             (result.score if is_valid else None, fit_notes, status, now, user_job_id),
         )
-
-        updates = []
-        params = []
-        if getattr(result, "clean_description", None) and result.clean_description.strip():
-            updates.append("description = ?")
-            params.append(result.clean_description.strip())
-        if getattr(result, "clean_title", None) and result.clean_title.strip():
-            updates.append("title = ?")
-            params.append(result.clean_title.strip())
-        if getattr(result, "clean_company", None) and result.clean_company.strip():
-            updates.append("company = ?")
-            params.append(result.clean_company.strip())
-
-        if updates:
-            updates.append("updated_at = ?")
-            params.append(now)
-            params.append(user_job_id)
-            set_clause = ", ".join(updates)
-            self.conn.execute(
-                f"""
-                UPDATE jobs
-                SET {set_clause}
-                WHERE id = (SELECT job_id FROM user_jobs WHERE id = ?)
-                """,
-                tuple(params),
-            )
         self.conn.commit()
 
         cursor = self.conn.execute("SELECT * FROM user_jobs WHERE id = ?", (user_job_id,))

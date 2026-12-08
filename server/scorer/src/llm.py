@@ -326,18 +326,19 @@ class LiteLLMClient:
                 is_length_limit = _is_length_limit_error(e)
                 if is_length_limit and attempt < max_attempts:
                     next_max_tokens = min(max_tokens * 2, MAX_SCORER_MAX_TOKENS)
-                    logger.warning(
-                        "Job %s LLM output truncated at max_tokens=%d (attempt %d/%d); retrying with max_tokens=%d: %s",
-                        job_id,
-                        max_tokens,
-                        attempt,
-                        max_attempts,
-                        next_max_tokens,
-                        _log_safe(e, limit=300),
-                    )
-                    max_tokens = next_max_tokens
-                    kwargs["max_tokens"] = max_tokens
-                    continue
+                    if next_max_tokens > max_tokens:
+                        logger.warning(
+                            "Job %s LLM output truncated at max_tokens=%d (attempt %d/%d); retrying with max_tokens=%d: %s",
+                            job_id,
+                            max_tokens,
+                            attempt,
+                            max_attempts,
+                            next_max_tokens,
+                            _log_safe(e, limit=300),
+                        )
+                        max_tokens = next_max_tokens
+                        kwargs["max_tokens"] = max_tokens
+                        continue
 
                 is_transient = _is_transient_error(e)
                 if is_transient and attempt < max_attempts:
