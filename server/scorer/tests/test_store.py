@@ -251,3 +251,64 @@ def test_get_user_effective_llm_with_named_connections(in_memory_store: JobStore
     assert tailor_config["api_key"] == "gsk-test-groq-key"
 
 
+def test_score_user_job_isolates_clean_fields_from_shared_jobs(in_memory_store: JobStore):
+    now = int(time.time() * 1000)
+    in_memory_store.conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_jobs (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            job_id TEXT NOT NULL,
+            fit_score INTEGER,
+            fit_notes TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            tailored_resume_id TEXT,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    in_memory_store.conn.execute(
+        """
+        INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        ("job-shared", "Raw Title", "Raw Co", "https://example.com/shared", "test", "Original shared description", now, now),
+    )
+    in_memory_store.conn.execute(
+        """
+        INSERT INTO user_jobs (id, user_id, job_id, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        ("uj-1", "u1", "job-shared", "pending", now, now),
+    )
+    in_memory_store.conn.commit()
+
+    result = ScoreResult(
+        score=88,
+        reasoning="Good fit",
+        matching_skills=["Python"],
+        missing_skills=[],
+        clean_title="Sanitized Title",
+        clean_company="Sanitized Co",
+        clean_description="Per-user sanitized description",
+        is_valid_job=True,
+    )
+
+    in_memory_store.score_user_job(user_job_id="uj-1", result=result)
+
+    shared_row = in_memory_store.conn.execute(
+        "SELECT title, company, description FROM jobs WHERE id = ?", ("job-shared",)
+    ).fetchone()
+    assert tuple(shared_row) == ("Raw Title", "Raw Co", "Original shared description")
+
+    uj_row = in_memory_store.conn.execute(
+        "SELECT fit_score, fit_notes FROM user_jobs WHERE id = ?", ("uj-1",)
+    ).fetchone()
+    assert uj_row[0] == 88
+    assert "Per-user sanitized description" in uj_row[1]
+    assert "Sanitized Title" in uj_row[1]
+    assert "Sanitized Co" in uj_row[1]
+
+

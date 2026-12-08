@@ -205,7 +205,8 @@ async def test_empty_scope_credentials_do_not_fall_back_to_client_defaults():
 
 
 @pytest.mark.asyncio
-async def test_explicit_scope_credentials_win_over_client_defaults():
+async def test_explicit_scope_credentials_win_over_client_defaults(monkeypatch):
+    monkeypatch.delenv("SCORER_MAX_TOKENS", raising=False)
     client = LiteLLMClient(
         model="operator-model",
         api_key="operator-key",
@@ -232,9 +233,10 @@ async def test_explicit_scope_credentials_win_over_client_defaults():
 
 
 @pytest.mark.asyncio
-async def test_score_retries_on_incomplete_output_with_doubled_max_tokens():
+async def test_score_retries_on_incomplete_output_with_doubled_max_tokens(monkeypatch):
     from instructor.core import IncompleteOutputException
 
+    monkeypatch.delenv("SCORER_MAX_TOKENS", raising=False)
     seen_max_tokens = []
 
     class _TruncatingThenOkCompletions:
@@ -282,3 +284,27 @@ async def test_score_exhausts_length_retries_with_actionable_error(monkeypatch):
         await client.score({"id": "j-trunc-fail", "title": "GM"}, {})
 
     assert seen_max_tokens == [5000, 10000, 16384]
+
+
+@pytest.mark.asyncio
+async def test_score_stops_retrying_when_already_at_max_tokens_ceiling(monkeypatch):
+    from instructor.core import IncompleteOutputException
+
+    monkeypatch.setenv("SCORER_MAX_TOKENS", "16384")
+    seen_max_tokens = []
+
+    class _AlwaysTruncatingCompletions:
+        async def create(self, **kwargs):
+            seen_max_tokens.append(kwargs.get("max_tokens"))
+            raise IncompleteOutputException()
+
+    class _Client:
+        chat = type("Chat", (), {"completions": _AlwaysTruncatingCompletions()})()
+
+    client = LiteLLMClient(model="openrouter/openrouter/free")
+    client.client = _Client()
+
+    with pytest.raises(RuntimeError, match="LLM output truncated at max_tokens=16384"):
+        await client.score({"id": "j-trunc-ceiling", "title": "GM"}, {})
+
+    assert seen_max_tokens == [16384]
