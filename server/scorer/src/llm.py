@@ -156,17 +156,59 @@ class StubLLM:
         return self.default_result
 
 
-def _is_transient_error(e: Exception) -> bool:
-    """Classify whether an exception from LiteLLM / Instructor is transient and retryable."""
-    exceptions_to_check: list[Any] = [e]
+DEFAULT_SCORER_MAX_TOKENS = 4096
+MAX_SCORER_MAX_TOKENS = 16384
+
+
+def _resolve_max_tokens(settings: dict[str, Any]) -> int:
+    """Resolve initial max_tokens from per-request settings, env, or default."""
+    raw = settings.get("max_tokens") if "max_tokens" in settings else os.getenv("SCORER_MAX_TOKENS")
+    if raw is None or raw == "":
+        return DEFAULT_SCORER_MAX_TOKENS
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        logger.warning("Invalid max_tokens %r; falling back to %d", raw, DEFAULT_SCORER_MAX_TOKENS)
+        return DEFAULT_SCORER_MAX_TOKENS
+    if value <= 0:
+        return DEFAULT_SCORER_MAX_TOKENS
+    return min(value, MAX_SCORER_MAX_TOKENS)
+
+
+def _iter_exception_chain(e: Exception) -> list[Any]:
+    """Collect an exception, any Instructor failed_attempts exceptions, and __cause__."""
+    exceptions: list[Any] = [e]
     if hasattr(e, "failed_attempts") and getattr(e, "failed_attempts"):
         for fa in getattr(e, "failed_attempts"):
             if hasattr(fa, "exception") and fa.exception:
-                exceptions_to_check.append(fa.exception)
+                exceptions.append(fa.exception)
     if getattr(e, "__cause__", None):
-        exceptions_to_check.append(e.__cause__)
+        exceptions.append(e.__cause__)
+    return exceptions
 
-    for exc in exceptions_to_check:
+
+def _is_length_limit_error(e: Exception) -> bool:
+    """Detect whether an exception indicates output truncation due to max_tokens."""
+    for exc in _iter_exception_chain(e):
+        if type(exc).__name__ == "IncompleteOutputException":
+            return True
+        msg = str(exc).lower()
+        if any(
+            term in msg
+            for term in (
+                "max_tokens length limit",
+                "incomplete due to a max_tokens",
+                "finish_reason='length'",
+                'finish_reason="length"',
+            )
+        ):
+            return True
+    return False
+
+
+def _is_transient_error(e: Exception) -> bool:
+    """Classify whether an exception from LiteLLM / Instructor is transient and retryable."""
+    for exc in _iter_exception_chain(e):
         status_code = getattr(exc, "status_code", None)
         if status_code in (429, 500, 502, 503, 504, 529):
             return True
@@ -244,6 +286,7 @@ class LiteLLMClient:
             f"{resume_str}\n"
         )
 
+        max_tokens = _resolve_max_tokens(settings)
         kwargs: dict[str, Any] = {
             "model": model,
             "response_model": ScoreResult,
@@ -251,6 +294,7 @@ class LiteLLMClient:
                 {"role": "system", "content": "You evaluate resume-to-job fit and return structured scoring results including cleaned title, company, description, and job validity."},
                 {"role": "user", "content": prompt},
             ],
+            "max_tokens": max_tokens,
             "max_retries": 2,
             "timeout": timeout,
         }
@@ -279,6 +323,22 @@ class LiteLLMClient:
                 )
                 return result
             except Exception as e:
+                is_length_limit = _is_length_limit_error(e)
+                if is_length_limit and attempt < max_attempts:
+                    next_max_tokens = min(max_tokens * 2, MAX_SCORER_MAX_TOKENS)
+                    logger.warning(
+                        "Job %s LLM output truncated at max_tokens=%d (attempt %d/%d); retrying with max_tokens=%d: %s",
+                        job_id,
+                        max_tokens,
+                        attempt,
+                        max_attempts,
+                        next_max_tokens,
+                        _log_safe(e, limit=300),
+                    )
+                    max_tokens = next_max_tokens
+                    kwargs["max_tokens"] = max_tokens
+                    continue
+
                 is_transient = _is_transient_error(e)
                 if is_transient and attempt < max_attempts:
                     backoff = 2.0 ** attempt
@@ -300,4 +360,9 @@ class LiteLLMClient:
                     duration_ms,
                     _log_safe(e, limit=300),
                 )
+                if is_length_limit:
+                    raise RuntimeError(
+                        f"LLM output truncated at max_tokens={max_tokens} for model '{_log_safe(model, limit=64)}'. "
+                        "Increase SCORER_MAX_TOKENS or switch to a non-reasoning / higher-output model."
+                    ) from e
                 raise
