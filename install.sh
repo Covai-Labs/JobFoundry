@@ -541,9 +541,10 @@ main() {
   echo "  💬 Questions & Feedback: https://github.com/Covai-Labs/JobFoundry/discussions"
   echo ""
   echo -e "${BOLD}Useful Commands:${NC}"
-  echo "  View logs:    cd $TARGET_DIR && $COMPOSE_CMD logs -f"
-  echo "  Stop stack:   cd $TARGET_DIR && $COMPOSE_CMD down"
-  echo "  Restart:      cd $TARGET_DIR && $COMPOSE_CMD restart"
+  echo "  View logs:    cd \"$TARGET_DIR\" && $COMPOSE_CMD logs -f"
+  echo "  Start stack:  cd \"$TARGET_DIR\" && $COMPOSE_CMD up -d"
+  echo "  Stop stack:   cd \"$TARGET_DIR\" && $COMPOSE_CMD down"
+  echo "  Restart:      cd \"$TARGET_DIR\" && $COMPOSE_CMD restart"
   echo ""
 }
 

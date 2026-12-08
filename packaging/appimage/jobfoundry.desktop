@@ -6,5 +6,5 @@ Comment=Job search pipeline with fit scoring, resume tailoring and PDF export
 Exec=jobfoundry
 Icon=jobfoundry
 Categories=Office;
-Terminal=false
+Terminal=true
 StartupNotify=false
