@@ -161,9 +161,9 @@ export function applyScanStateToUI(doc: Document, state: ScanState) {
     if (status && state.statusMessage && state.statusMessage !== 'Ready') {
       status.textContent = state.statusMessage;
       if (state.errors?.length && !state.newIngested) {
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, var(--red, #ef4444))';
       } else if (state.newIngested && state.newIngested > 0) {
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, var(--green, #10b981))';
       } else {
         status.style.color = '';
       }
@@ -192,19 +192,19 @@ export async function autoConnect({
       if (userEmailEl) userEmailEl.textContent = userLabel;
       if (status) {
         status.textContent = `✅ Connected as ${userLabel}!`;
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, #10b981)';
       }
     } else {
       if (status) {
         status.textContent = response?.error || 'Auto-connect failed.';
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
     }
     return response;
   } catch (err: any) {
     if (status) {
       status.textContent = `Auto-connect error: ${err?.message ?? err}`;
-      status.style.color = '#ef4444';
+      status.style.color = 'var(--red, #ef4444)';
     }
     return { ok: false, error: err?.message ?? String(err) };
   }
@@ -240,19 +240,19 @@ export async function captureCurrentTab({
         : `${response.count ?? 1} job(s)`;
       if (status) {
         status.textContent = `✓ Ingested: ${label}!`;
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, #10b981)';
       }
     } else {
       if (status) {
         status.textContent = `Capture failed: ${response?.error ?? 'No job detected'}`;
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
     }
     return response;
   } catch (err: any) {
     if (status) {
       status.textContent = `Capture error: ${err?.message ?? err}`;
-      status.style.color = '#ef4444';
+      status.style.color = 'var(--red, #ef4444)';
     }
     return { ok: false, error: err?.message ?? String(err) };
   }
@@ -280,12 +280,12 @@ export async function scanNow({
     if (response?.ok) {
       if (status) {
         status.textContent = `✓ Scan complete: ${response.scanned ?? 0} job(s) matched keywords and queued`;
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, #10b981)';
       }
     } else if (response && !response.ok) {
       if (status) {
         status.textContent = `Scan failed: ${response.error ?? 'unknown error'}`;
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
     } else {
       if (status) status.textContent = 'Scan triggered';
@@ -294,7 +294,7 @@ export async function scanNow({
   } catch (err: any) {
     if (status) {
       status.textContent = `Scan error: ${err?.message ?? err}`;
-      status.style.color = '#ef4444';
+      status.style.color = 'var(--red, #ef4444)';
     }
     return { ok: false, error: err?.message ?? String(err) };
   } finally {
@@ -331,19 +331,19 @@ export async function discoverNow({
     if (response?.ok) {
       if (status) {
         status.textContent = `✓ Found ${response.newIngested ?? 0} new job(s) (${response.boardIngested ?? 0} boards, ${response.portalIngested ?? 0} portals)`;
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, #10b981)';
       }
     } else if (response && !response.ok) {
       if (status) {
         status.textContent = `Find jobs failed: ${response.error || response.errors?.[0] || 'No jobs found'}`;
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
     }
     return response;
   } catch (err: any) {
     if (status) {
       status.textContent = `Find jobs error: ${err?.message ?? err}`;
-      status.style.color = '#ef4444';
+      status.style.color = 'var(--red, #ef4444)';
     }
     return { ok: false, error: err?.message ?? String(err) };
   } finally {
@@ -378,7 +378,7 @@ export async function searchBoardsNow({
     if (!positiveTerms || positiveTerms.length === 0) {
       if (status) {
         status.innerHTML = `⚠️ No target keywords configured.<br/><a href="#" id="link-setup-keywords" style="color: var(--accent); text-decoration: underline; font-weight: 600;">Open Settings to add role titles</a>`;
-        status.style.color = '#f59e0b';
+        status.style.color = 'var(--amber, #f59e0b)';
         doc.getElementById('link-setup-keywords')?.addEventListener('click', (e) => {
           e.preventDefault();
           const url = `${uiBase(config)}/settings?tab=scrapers`;
@@ -406,19 +406,19 @@ export async function searchBoardsNow({
     if (response?.ok) {
       if (status) {
         status.textContent = `✓ Search complete: ${response.newIngested ?? 0} new job(s) ingested (${response.totalFound ?? 0} found)`;
-        status.style.color = '#10b981';
+        status.style.color = 'var(--green, #10b981)';
       }
     } else if (response && !response.ok) {
       if (status) {
         status.textContent = `Search failed: ${response.error || response.errors?.[0] || 'No jobs found'}`;
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
     }
     return response;
   } catch (err: any) {
     if (status) {
       status.textContent = `Search error: ${err?.message ?? err}`;
-      status.style.color = '#ef4444';
+      status.style.color = 'var(--red, #ef4444)';
     }
     return { ok: false, error: err?.message ?? String(err) };
   } finally {
@@ -487,7 +487,7 @@ export async function verifyConnection({
       }
       if (status) {
         status.textContent = 'Stored API Key is invalid or expired. Reconnect or update Options.';
-        status.style.color = '#ef4444';
+        status.style.color = 'var(--red, #ef4444)';
       }
       return { ok: false, error: 'Invalid API Key' };
     }
@@ -546,12 +546,12 @@ export function init(opts: { doc?: Document; [key: string]: any } = {}) {
       if (verifyRes.ok) {
         if (status) {
           status.textContent = `✅ Connection verified with ${currentConfig.serverUrl}!`;
-          status.style.color = '#10b981';
+          status.style.color = 'var(--green, #10b981)';
         }
       } else {
         if (status) {
           status.textContent = autoRes?.error || verifyRes.error || 'Connection failed';
-          status.style.color = '#ef4444';
+          status.style.color = 'var(--red, #ef4444)';
         }
       }
     }
@@ -563,9 +563,17 @@ export function init(opts: { doc?: Document; [key: string]: any } = {}) {
 
   const discoverMenu = $<HTMLElement>(doc, DOM.discoverMenu);
   const discoverToggle = $<HTMLButtonElement>(doc, DOM.discoverMenuToggle);
-  const closeDiscoverMenu = () => {
+  const getMenuItems = () =>
+    discoverMenu
+      ? (Array.from(
+          discoverMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        ) as HTMLButtonElement[])
+      : [];
+
+  const closeDiscoverMenu = (restoreFocus = false) => {
     if (discoverMenu) discoverMenu.hidden = true;
     discoverToggle?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) discoverToggle?.focus();
   };
 
   $<HTMLButtonElement>(doc, DOM.discoverNow)?.addEventListener('click', () => {
@@ -579,6 +587,39 @@ export function init(opts: { doc?: Document; [key: string]: any } = {}) {
     const willOpen = discoverMenu.hidden;
     discoverMenu.hidden = !willOpen;
     discoverToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen && (e as MouseEvent).detail === 0) {
+      getMenuItems()[0]?.focus();
+    }
+  });
+
+  discoverToggle?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && discoverMenu) {
+      e.preventDefault();
+      discoverMenu.hidden = false;
+      discoverToggle.setAttribute('aria-expanded', 'true');
+      getMenuItems()[0]?.focus();
+    } else if (e.key === 'Escape' && discoverMenu && !discoverMenu.hidden) {
+      e.preventDefault();
+      closeDiscoverMenu(true);
+    }
+  });
+
+  discoverMenu?.addEventListener('keydown', (e) => {
+    const items = getMenuItems();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDiscoverMenu(true);
+      return;
+    }
+    if (items.length === 0) return;
+    const currentIndex = items.indexOf(doc.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(currentIndex + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    }
   });
 
   doc.addEventListener('click', (e) => {

@@ -915,12 +915,20 @@ export default defineBackground(() => {
         getConfig,
       });
 
-      const bothFailed = Boolean(
-        hasSearchTerms &&
-        (searchError || (searchResult && !searchResult.ok)) &&
-        (scanError || portalsSearched.length === 0) &&
-        totalIngested === 0
-      );
+      const boardAttempted = hasSearchTerms;
+      const boardFailed =
+        boardAttempted && (Boolean(searchError) || Boolean(searchResult && !searchResult.ok));
+      const portalAttempted = portalsSearched.length > 0 || Boolean(scanError);
+      const portalFailed =
+        Boolean(scanError) ||
+        (portalsSearched.length > 0 &&
+          (scanSummary?.errors?.length ?? 0) >= portalsSearched.length &&
+          portalScannedCount === 0);
+      const bothFailed =
+        (boardAttempted || portalAttempted) &&
+        (!boardAttempted || boardFailed) &&
+        (!portalAttempted || portalFailed) &&
+        totalIngested === 0;
 
       const statusMessage = bothFailed
         ? `Find jobs failed: ${combinedErrors[0] || 'No jobs found'}`

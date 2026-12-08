@@ -98,7 +98,7 @@ export const DiscoverSplitButton: React.FC<DiscoverSplitButtonProps> = ({
         </button>
       )}
 
-      {menuOpen && (
+      {menuOpen && !busy && (
         <div
           role="menu"
           style={{

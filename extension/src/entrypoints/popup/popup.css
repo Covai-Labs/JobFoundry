@@ -11,6 +11,7 @@
   --green-bg: rgba(16, 185, 129, 0.15);
   --red: #ef4444;
   --red-bg: rgba(239, 68, 68, 0.15);
+  --amber: #f59e0b;
   --radius-sm: 6px;
   --radius-md: 10px;
 }
@@ -23,6 +24,9 @@
     --fg: #111827;
     --muted: #6b7280;
     --accent: #4f46e5;
+    --green: #047857;
+    --red: #b91c1c;
+    --amber: #b45309;
   }
 }
 

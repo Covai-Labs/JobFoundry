@@ -462,10 +462,21 @@ export function buildApp({
     const body = request.body && typeof request.body === 'object' ? request.body : {};
     const toCount = (v) =>
       typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
-    const toStringArray = (v, max = 50) =>
-      Array.isArray(v)
-        ? v.filter((item) => typeof item === 'string' && item.trim().length > 0).slice(0, max)
-        : [];
+    const toStringArray = (v, maxItems = 50, maxItemLen = 200, maxTotalChars = 16384) => {
+      if (!Array.isArray(v)) return [];
+      const out = [];
+      let totalChars = 0;
+      for (const item of v) {
+        if (out.length >= maxItems) break;
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim().slice(0, maxItemLen);
+        if (!trimmed) continue;
+        if (totalChars + trimmed.length > maxTotalChars) break;
+        out.push(trimmed);
+        totalChars += trimmed.length;
+      }
+      return out;
+    };
     const runType =
       body.runType === 'discover' || body.runType === 'scan' || body.runType === 'search'
         ? body.runType

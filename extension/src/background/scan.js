@@ -226,36 +226,44 @@ export async function runScanPipeline({
   const deduped = await dedupJobs(survivors, dedupCache, { now: now() });
 
   let sendResult = null;
-  if (deduped.length > 0 && sendJobs) {
-    sendResult = await sendJobs({ jobs: deduped });
-  }
-
-  if (typeof onSummary === 'function') {
-    const serverIngested =
-      typeof sendResult?.ingested === 'number'
-        ? sendResult.ingested
-        : typeof sendResult?.newIngested === 'number'
-          ? sendResult.newIngested
-          : deduped.length;
-    const serverDeduped =
-      typeof sendResult?.deduped === 'number'
-        ? sendResult.deduped
-        : Math.max(0, deduped.length - serverIngested);
-    try {
-      await onSummary({
-        portalsScanned: enabled.map((p) => p.name),
-        portalCounts,
-        totalFetched: pooled.length,
-        passedFilters: filtered.length,
-        afterLiveness: survivors.length,
-        dedupedCount: deduped.length,
-        serverIngested,
-        serverDeduped,
-        errors: portalErrors,
-        sendResult,
-      });
-    } catch {
-      // Ignore summary callback errors
+  let sendError = null;
+  try {
+    if (deduped.length > 0 && sendJobs) {
+      sendResult = await sendJobs({ jobs: deduped });
+    }
+  } catch (err) {
+    sendError = err?.message ?? String(err);
+    throw err;
+  } finally {
+    if (typeof onSummary === 'function') {
+      const serverIngested = sendError
+        ? 0
+        : typeof sendResult?.ingested === 'number'
+          ? sendResult.ingested
+          : typeof sendResult?.newIngested === 'number'
+            ? sendResult.newIngested
+            : deduped.length;
+      const serverDeduped = sendError
+        ? 0
+        : typeof sendResult?.deduped === 'number'
+          ? sendResult.deduped
+          : Math.max(0, deduped.length - serverIngested);
+      try {
+        await onSummary({
+          portalsScanned: enabled.map((p) => p.name),
+          portalCounts,
+          totalFetched: pooled.length,
+          passedFilters: filtered.length,
+          afterLiveness: survivors.length,
+          dedupedCount: deduped.length,
+          serverIngested,
+          serverDeduped,
+          errors: sendError ? [...portalErrors, `Ingest failed: ${sendError}`] : portalErrors,
+          sendResult,
+        });
+      } catch {
+        // Ignore summary callback errors
+      }
     }
   }
 

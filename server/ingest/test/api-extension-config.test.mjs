@@ -294,7 +294,7 @@ test('POST & GET /api/v1/extension/search-runs keeps 100 runs and full response 
     });
     assert.equal(unauth.statusCode, 401);
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 105; i++) {
       const postRes = await app.inject({
         method: 'POST',
         url: '/api/v1/extension/search-runs',
@@ -335,10 +335,10 @@ test('POST & GET /api/v1/extension/search-runs keeps 100 runs and full response 
     });
     assert.equal(getRes.statusCode, 200);
     const { runs } = getRes.json();
-    assert.equal(runs.length, 12);
-    assert.equal(runs[0].totalFound, 111);
-    assert.equal(runs[0].runType, 'scan');
-    assert.equal(runs[0].durationMs, 1211);
+    assert.equal(runs.length, 100);
+    assert.equal(runs[0].totalFound, 204);
+    assert.equal(runs[0].runType, 'discover');
+    assert.equal(runs[0].durationMs, 1304);
     assert.deepEqual(runs[0].portalsSearched, ['greenhouse', 'lever']);
     assert.equal(runs[0].afterLocationFilter, 20);
     assert.equal(runs[0].serverIngested, 1);

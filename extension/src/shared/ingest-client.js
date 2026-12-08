@@ -178,8 +178,12 @@ export async function reportSearchRun({
       body: JSON.stringify(run),
       signal: AbortSignal.timeout(timeoutMs),
     });
+    if (!res.ok) {
+      console.warn(`[ingest-client] Failed to report search run: HTTP ${res.status}`);
+    }
     return { ok: res.ok };
-  } catch {
+  } catch (err) {
+    console.warn(`[ingest-client] Failed to report search run: ${err?.message ?? err}`);
     return { ok: false };
   }
 }

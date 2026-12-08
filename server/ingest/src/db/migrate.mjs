@@ -174,7 +174,13 @@ export function migrate(db) {
   ];
   for (const [col, sql] of searchRunMigrations) {
     if (!searchRunCols.has(col)) {
-      db.exec(sql);
+      try {
+        db.exec(sql);
+      } catch (err) {
+        if (!String(err?.message || err).includes('duplicate column')) {
+          throw err;
+        }
+      }
     }
   }
 

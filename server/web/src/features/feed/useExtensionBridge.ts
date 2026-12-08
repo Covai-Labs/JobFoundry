@@ -76,23 +76,42 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
         setBannerDismissed(false);
       }
 
-      if (type === 'JOBFOUNDRY_DISCOVER_RESPONSE') {
+      if (
+        type === 'JOBFOUNDRY_DISCOVER_RESPONSE' ||
+        type === 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE' ||
+        type === 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE'
+      ) {
         clearPendingTimeout();
-        if (result?.ok && result.newIngested > 0 && onRefreshJobs) {
-          onRefreshJobs();
-        }
-      }
+        const responseError =
+          event.data?.error ||
+          (result && result.ok === false
+            ? result.error || result.errors?.[0] || 'Operation failed.'
+            : null);
 
-      if (type === 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE') {
-        clearPendingTimeout();
-        if (result?.ok && result.newIngested > 0 && onRefreshJobs) {
-          onRefreshJobs();
-        }
-      }
-
-      if (type === 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE') {
-        clearPendingTimeout();
-        if (result?.ok && result.scanned > 0 && onRefreshJobs) {
+        if (responseError) {
+          setScanState((prev) => {
+            if (!prev || prev.inProgress) {
+              return {
+                inProgress: false,
+                type:
+                  type === 'JOBFOUNDRY_DISCOVER_RESPONSE'
+                    ? 'discover'
+                    : type === 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE'
+                      ? 'scan'
+                      : 'search',
+                statusMessage: responseError,
+                errors: [responseError],
+                completedAt: Date.now(),
+              };
+            }
+            return prev;
+          });
+        } else if (
+          result?.ok &&
+          ((type === 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE' && result.scanned > 0) ||
+            (type !== 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE' && result.newIngested > 0)) &&
+          onRefreshJobs
+        ) {
           onRefreshJobs();
         }
       }

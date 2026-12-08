@@ -229,6 +229,7 @@ export const JobFeed: React.FC<JobFeedProps> = ({
       if (
         Boolean(document.querySelector('.user-menu-dropdown')) ||
         Boolean(document.querySelector('[role="dialog"]')) ||
+        Boolean(document.querySelector('[role="menu"]')) ||
         Boolean(document.querySelector('.modal-backdrop')) ||
         Boolean(document.querySelector('.popover-panel'))
       ) {
