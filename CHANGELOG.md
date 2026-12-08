@@ -4,6 +4,20 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.15.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.14.1...v0.15.0) (2026-12-08)
+
+
+### Features
+
+* **discovery:** unify board search & portal scan trigger with run audit trail ([#276](https://github.com/Covai-Labs/JobFoundry/issues/276)) ([b45edfa](https://github.com/Covai-Labs/JobFoundry/commit/b45edfaf32c2b33e2681c373001fee081eda3059))
+
+
+### Bug Fixes
+
+* **deps:** update all dependencies ([#274](https://github.com/Covai-Labs/JobFoundry/issues/274)) ([9654722](https://github.com/Covai-Labs/JobFoundry/commit/9654722f413908af0345df8e079e37a76e0d8541))
+* **scorer:** address review findings on max_tokens ceiling, test isolation, and shared job isolation ([#279](https://github.com/Covai-Labs/JobFoundry/issues/279)) ([c623e44](https://github.com/Covai-Labs/JobFoundry/commit/c623e4459c52237ac6e93814548b1533642e6d4c))
+* **scorer:** configure max_tokens and retry truncated LLM outputs ([#278](https://github.com/Covai-Labs/JobFoundry/issues/278)) ([6284bd2](https://github.com/Covai-Labs/JobFoundry/commit/6284bd201f059160af549db396b4f9b4bb13c109))
+
 ## [0.14.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.14.0...v0.14.1) (2026-12-07)
 
 
