@@ -394,6 +394,52 @@ test('runSearchPipeline: executes search across enabled boards, deduplicates, an
   assert.equal(sentPayload.jobs[0].source, 'linkedin');
 });
 
+test('runSearchPipeline: tracks location-filtered sample and server ingested/deduped counts', async () => {
+  const mockLinkedInHtml = `
+    <div class="base-search-card">
+      <a class="base-card__full-link" href="https://www.linkedin.com/jobs/view/333333"></a>
+      <span class="sr-only">Remote Staff Engineer</span>
+      <h4 class="base-search-card__subtitle">RemoteCo</h4>
+      <span class="job-search-card__location">Remote</span>
+    </div>
+    <div class="base-search-card">
+      <a class="base-card__full-link" href="https://www.linkedin.com/jobs/view/444444"></a>
+      <span class="sr-only">Onsite Staff Engineer</span>
+      <h4 class="base-search-card__subtitle">OnsiteCo</h4>
+      <span class="job-search-card__location">San Francisco, CA</span>
+    </div>
+  `;
+
+  const mockFetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'www.linkedin.com') {
+      return { ok: true, text: async () => mockLinkedInHtml };
+    }
+    return { ok: true, json: async () => ({ data: {} }), text: async () => '' };
+  };
+
+  const result = await runSearchPipeline({
+    searchTerms: ['Staff Engineer'],
+    enabledBoards: ['linkedin'],
+    getConfig: async () => ({
+      locationFilter: { allow: ['remote'], block: [] },
+    }),
+    fetchFn: mockFetch,
+    sendJobs: async () => ({ ingested: 0, deduped: 1, ids: [] }),
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.totalFound, 2);
+  assert.equal(result.afterLocationFilter, 1);
+  assert.equal(result.afterNormalize, 1);
+  assert.equal(result.afterExtensionDedup, 1);
+  assert.equal(result.newIngested, 0);
+  assert.equal(result.serverDeduped, 1);
+  assert.equal(result.sampleDropped.length, 1);
+  assert.equal(result.sampleDropped[0].title, 'Onsite Staff Engineer');
+  assert.equal(result.sampleDropped[0].dropReason, 'location_filtered');
+});
+
 // 7. Adzuna Provider Tests
 test('Adzuna: skips search gracefully when credentials are not configured', async () => {
   const jobs = await adzunaSearchProvider.search({

@@ -86,10 +86,29 @@
         <button id="capture-tab" type="button" class="btn btn-primary">
           🎯 Capture Current Page
         </button>
-        <button id="search-boards-now" type="button" class="btn btn-primary">
-          🔍 Search Job Boards
-        </button>
-        <button id="scan-now" type="button" class="btn btn-secondary">🚀 Scan Portals Now</button>
+        <div class="split-action">
+          <button id="discover-now" type="button" class="btn btn-primary split-main">
+            🔍 Find Jobs Now
+          </button>
+          <button
+            id="discover-menu-toggle"
+            type="button"
+            class="btn btn-primary split-toggle"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Run only job boards or only portals"
+          >
+            ▾
+          </button>
+          <div id="discover-menu" class="split-menu" role="menu" hidden>
+            <button id="search-boards-now" type="button" class="split-menu-item" role="menuitem">
+              🔍 Search Boards Only
+            </button>
+            <button id="scan-now" type="button" class="split-menu-item" role="menuitem">
+              🚀 Scan Portals Only
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Quick Toggles -->

@@ -945,7 +945,7 @@ export const DEFAULT_EXTENSION_CONFIG = {
     negative: ['word:intern', 'junior', '.net', 'php', 'wordpress', 'embedded', 'firmware'],
   },
   locationFilter: {
-    allow: ['remote', 'worldwide', 'anywhere'],
+    allow: [],
     block: [],
   },
   portals: {

@@ -456,6 +456,190 @@ export function buildApp({
     }
   );
 
+  // POST /api/v1/extension/search-runs - Record an extension discovery/search/scan run (keeps last 100 runs; full response for last 7)
+  app.post('/api/v1/extension/search-runs', async (request, reply) => {
+    if (!authenticate(request, reply)) return;
+    const body = request.body && typeof request.body === 'object' ? request.body : {};
+    const toCount = (v) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+    const toStringArray = (v, maxItems = 50, maxItemLen = 200, maxTotalChars = 16384) => {
+      if (!Array.isArray(v)) return [];
+      const out = [];
+      let totalChars = 0;
+      for (const item of v) {
+        if (out.length >= maxItems) break;
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim().slice(0, maxItemLen);
+        if (!trimmed) continue;
+        if (totalChars + trimmed.length > maxTotalChars) break;
+        out.push(trimmed);
+        totalChars += trimmed.length;
+      }
+      return out;
+    };
+    const runType =
+      body.runType === 'discover' || body.runType === 'scan' || body.runType === 'search'
+        ? body.runType
+        : 'search';
+    const triggerSource =
+      body.triggerSource === 'scheduled' || body.triggerSource === 'shortcut'
+        ? body.triggerSource
+        : 'manual';
+    const durationMs = toCount(body.durationMs);
+    const sampleDropped = Array.isArray(body.sampleDropped)
+      ? body.sampleDropped
+          .filter((item) => item && typeof item === 'object')
+          .slice(0, 50)
+          .map((item) => ({
+            title: typeof item.title === 'string' ? item.title.slice(0, 200) : '',
+            company: typeof item.company === 'string' ? item.company.slice(0, 120) : '',
+            location: typeof item.location === 'string' ? item.location.slice(0, 120) : '',
+            source: typeof item.source === 'string' ? item.source.slice(0, 60) : '',
+            url: typeof item.url === 'string' ? item.url.slice(0, 500) : '',
+            dropReason:
+              typeof item.dropReason === 'string' ? item.dropReason.slice(0, 60) : 'filtered',
+          }))
+      : [];
+
+    let responseJson = null;
+    if (body.responsePayload !== undefined && body.responsePayload !== null) {
+      try {
+        const serialized = JSON.stringify(body.responsePayload);
+        if (serialized.length <= 262144) {
+          responseJson = serialized;
+        } else {
+          responseJson = JSON.stringify({
+            truncated: true,
+            byteLength: serialized.length,
+            preview: serialized.slice(0, 8192),
+          });
+        }
+      } catch {
+        responseJson = null;
+      }
+    }
+
+    const id = `srun_${randomUUID()}`;
+    const createdAt = Date.now();
+    const userId = request.user.id;
+
+    db.transaction(() => {
+      db.prepare(
+        `INSERT INTO search_runs (
+          id, user_id, created_at, run_type, trigger_source, duration_ms,
+          terms_json, boards_json, portals_json,
+          total_found, after_location, after_normalize, after_dedup,
+          server_ingested, server_deduped, errors_json, sample_dropped_json, response_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        userId,
+        createdAt,
+        runType,
+        triggerSource,
+        durationMs,
+        JSON.stringify(toStringArray(body.termsSearched, 50)),
+        JSON.stringify(toStringArray(body.boardsSearched, 20)),
+        JSON.stringify(toStringArray(body.portalsSearched, 100)),
+        toCount(body.totalFound),
+        toCount(body.afterLocationFilter),
+        toCount(body.afterNormalize),
+        toCount(body.afterExtensionDedup),
+        toCount(body.serverIngested),
+        toCount(body.serverDeduped),
+        JSON.stringify(toStringArray(body.errors, 50)),
+        JSON.stringify(sampleDropped),
+        responseJson
+      );
+
+      db.prepare(
+        `UPDATE search_runs
+         SET response_json = NULL
+         WHERE user_id = ?
+           AND response_json IS NOT NULL
+           AND id NOT IN (
+             SELECT id FROM search_runs
+             WHERE user_id = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 7
+           )`
+      ).run(userId, userId);
+
+      db.prepare(
+        `DELETE FROM search_runs
+         WHERE user_id = ?
+           AND id NOT IN (
+             SELECT id FROM search_runs
+             WHERE user_id = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT 100
+           )`
+      ).run(userId, userId);
+    })();
+
+    return reply.code(201).send({ ok: true, id, createdAt });
+  });
+
+  // GET /api/v1/extension/search-runs - Retrieve up to last 100 extension runs for the user
+  app.get('/api/v1/extension/search-runs', async (request, reply) => {
+    if (!authenticate(request, reply)) return;
+    const rawLimit = Number(request.query?.limit);
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 100;
+    const rows = db
+      .prepare(
+        `SELECT id, created_at, run_type, trigger_source, duration_ms,
+                terms_json, boards_json, portals_json,
+                total_found, after_location, after_normalize, after_dedup,
+                server_ingested, server_deduped, errors_json, sample_dropped_json, response_json
+         FROM search_runs
+         WHERE user_id = ?
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT ?`
+      )
+      .all(request.user.id, limit);
+
+    const safeParse = (raw, fallback = []) => {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+
+    const safeParseObject = (raw) => {
+      if (!raw || typeof raw !== 'string') return null;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    };
+
+    return {
+      runs: rows.map((r) => ({
+        id: r.id,
+        createdAt: r.created_at,
+        runType: r.run_type || 'search',
+        triggerSource: r.trigger_source || 'manual',
+        durationMs: r.duration_ms ?? 0,
+        termsSearched: safeParse(r.terms_json),
+        boardsSearched: safeParse(r.boards_json),
+        portalsSearched: safeParse(r.portals_json),
+        totalFound: r.total_found,
+        afterLocationFilter: r.after_location,
+        afterNormalize: r.after_normalize,
+        afterExtensionDedup: r.after_dedup,
+        serverIngested: r.server_ingested,
+        serverDeduped: r.server_deduped,
+        errors: safeParse(r.errors_json),
+        sampleDropped: safeParse(r.sample_dropped_json),
+        responsePayload: safeParseObject(r.response_json),
+      })),
+    };
+  });
+
   // --- SYSTEM SETTINGS ROUTES ---
 
   // GET /api/v1/settings - Get effective settings with masked secrets

@@ -5,11 +5,13 @@ import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import {
   hydrate,
+  autoConnect,
   scanNow,
   searchBoardsNow,
   verifyConnection,
   applyScanStateToUI,
 } from '../src/entrypoints/popup/main.ts';
+import { setScanState, resetScanState } from '../src/shared/scan-state.ts';
 
 const EXT = resolve(import.meta.dirname, '..');
 const HTML = readFileSync(resolve(EXT, 'src/entrypoints/popup/index.html'), 'utf8');
@@ -148,7 +150,7 @@ test('applyScanStateToUI handles in-progress and completed states', () => {
     errors: [],
   });
   assert.equal(searchBtn.disabled, false);
-  assert.equal(searchBtn.textContent, '🔍 Search Job Boards');
+  assert.equal(searchBtn.textContent, '🔍 Search Boards Only');
   assert.equal(scanBtn.disabled, false);
   assert.equal(status.textContent, '✓ Search complete: 5 new job(s) ingested (12 found)');
 });
@@ -166,4 +168,30 @@ test('searchBoardsNow prompts user when positive keywords are empty', async () =
   assert.equal(res.error, 'No target role keywords configured');
   assert.ok(status.textContent.includes('No target keywords configured'));
   assert.ok(doc.querySelector('#link-setup-keywords'));
+});
+
+test('autoConnect keeps connected status even if stale scanState error exists', async () => {
+  const { doc } = setupDom();
+  const status = doc.querySelector('#status');
+  const userEmail = doc.querySelector('#user-email');
+
+  await setScanState({
+    inProgress: false,
+    type: 'search',
+    statusMessage:
+      'Search failed: Failed to ingest jobs to server: NetworkError when attempting to fetch resource.',
+    errors: ['NetworkError when attempting to fetch resource.'],
+  });
+
+  try {
+    const res = await autoConnect({
+      doc,
+      sendMessage: async () => ({ ok: true, email: 'alex@example.com' }),
+    });
+    assert.equal(res.ok, true);
+    assert.equal(userEmail.textContent, 'alex@example.com');
+    assert.equal(status.textContent, '✅ Connected as alex@example.com!');
+  } finally {
+    await resetScanState();
+  }
 });

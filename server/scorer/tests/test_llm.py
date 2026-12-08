@@ -228,3 +228,57 @@ async def test_explicit_scope_credentials_win_over_client_defaults():
     kwargs = capturing.chat.completions.kwargs
     assert kwargs["api_key"] == "user-key"
     assert kwargs["api_base"] == "https://93.184.216.34/v1"
+    assert kwargs["max_tokens"] == 4096
+
+
+@pytest.mark.asyncio
+async def test_score_retries_on_incomplete_output_with_doubled_max_tokens():
+    from instructor.core import IncompleteOutputException
+
+    seen_max_tokens = []
+
+    class _TruncatingThenOkCompletions:
+        async def create(self, **kwargs):
+            seen_max_tokens.append(kwargs.get("max_tokens"))
+            if len(seen_max_tokens) == 1:
+                raise IncompleteOutputException()
+            return ScoreResult(
+                score=85,
+                reasoning="Strong match",
+                missing_skills=[],
+                matching_skills=["Python"],
+            )
+
+    class _Client:
+        chat = type("Chat", (), {"completions": _TruncatingThenOkCompletions()})()
+
+    client = LiteLLMClient(model="openrouter/openrouter/free")
+    client.client = _Client()
+
+    result = await client.score({"id": "j-trunc", "title": "GM"}, {})
+    assert result.score == 85
+    assert seen_max_tokens == [4096, 8192]
+
+
+@pytest.mark.asyncio
+async def test_score_exhausts_length_retries_with_actionable_error(monkeypatch):
+    from instructor.core import IncompleteOutputException
+
+    monkeypatch.setenv("SCORER_MAX_TOKENS", "5000")
+    seen_max_tokens = []
+
+    class _AlwaysTruncatingCompletions:
+        async def create(self, **kwargs):
+            seen_max_tokens.append(kwargs.get("max_tokens"))
+            raise IncompleteOutputException()
+
+    class _Client:
+        chat = type("Chat", (), {"completions": _AlwaysTruncatingCompletions()})()
+
+    client = LiteLLMClient(model="openrouter/openrouter/free")
+    client.client = _Client()
+
+    with pytest.raises(RuntimeError, match="LLM output truncated at max_tokens=16384"):
+        await client.score({"id": "j-trunc-fail", "title": "GM"}, {})
+
+    assert seen_max_tokens == [5000, 10000, 16384]

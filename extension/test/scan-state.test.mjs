@@ -94,6 +94,7 @@ describe('scan-state synchronization & runtime validation', () => {
         type: 'scan',
         statusMessage: 'Scanning feeds...',
         newIngested: 3,
+        errors: ['NetworkError when attempting to fetch resource.'],
       },
       { storageImpl: mockStorage }
     );
@@ -102,12 +103,14 @@ describe('scan-state synchronization & runtime validation', () => {
     assert.equal(active.inProgress, true);
     assert.equal(active.type, 'scan');
     assert.equal(active.newIngested, 3);
+    assert.deepEqual(active.errors, ['NetworkError when attempting to fetch resource.']);
 
     await resetScanState({ storageImpl: mockStorage });
     const reset = await getScanState({ storageImpl: mockStorage });
     assert.equal(reset.inProgress, false);
     assert.equal(reset.type, null);
     assert.equal(reset.statusMessage, 'Ready');
+    assert.deepEqual(reset.errors, []);
   });
 
   it('watchScanState receives updates and sanitizes change values', () => {

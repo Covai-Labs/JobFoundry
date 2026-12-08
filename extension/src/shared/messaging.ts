@@ -45,15 +45,34 @@ export interface JobsDiscoveredResult {
 export interface SearchBoardsResult {
   ok: boolean;
   termsSearched?: string[];
+  boardsSearched?: string[];
   totalFound?: number;
+  afterLocationFilter?: number;
+  afterNormalize?: number;
+  afterExtensionDedup?: number;
   newIngested?: number;
+  serverDeduped?: number;
   droppedDedup?: number;
+  errors?: string[];
+  error?: string;
+}
+
+export interface DiscoverNowResult {
+  ok: boolean;
+  newIngested?: number;
+  totalFound?: number;
+  serverDeduped?: number;
+  boardIngested?: number;
+  portalIngested?: number;
+  boardsSearched?: string[];
+  portalsSearched?: string[];
   errors?: string[];
   error?: string;
 }
 
 /* eslint-disable no-unused-vars, @typescript-eslint/no-unused-vars */
 interface JobFoundryProtocol {
+  'popup:discoverNow': () => DiscoverNowResult;
   'popup:scanNow': () => ScanNowResult;
   'popup:searchBoardsNow': () => SearchBoardsResult;
   'popup:captureActiveTab': (payload?: CaptureActiveTabPayload) => CaptureActiveTabResult;

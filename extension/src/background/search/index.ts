@@ -52,12 +52,27 @@ export interface RunSearchPipelineOptions {
   };
 }
 
+export interface DroppedJobSample {
+  title: string;
+  company: string;
+  location: string;
+  source: string;
+  url: string;
+  dropReason: string;
+}
+
 export interface SearchPipelineResult {
   ok: boolean;
   termsSearched: string[];
+  boardsSearched: string[];
   totalFound: number;
+  afterLocationFilter: number;
+  afterNormalize: number;
+  afterExtensionDedup: number;
   newIngested: number;
+  serverDeduped: number;
   droppedDedup: number;
+  sampleDropped: DroppedJobSample[];
   errors: string[];
 }
 
@@ -85,9 +100,15 @@ export async function runSearchPipeline({
     return {
       ok: false,
       termsSearched: [],
+      boardsSearched: [],
       totalFound: 0,
+      afterLocationFilter: 0,
+      afterNormalize: 0,
+      afterExtensionDedup: 0,
       newIngested: 0,
+      serverDeduped: 0,
       droppedDedup: 0,
+      sampleDropped: [],
       errors: [
         'No search terms configured. Please configure target job titles in settings or master resume.',
       ],
@@ -118,9 +139,15 @@ export async function runSearchPipeline({
     return {
       ok: false,
       termsSearched: terms,
+      boardsSearched: [],
       totalFound: 0,
+      afterLocationFilter: 0,
+      afterNormalize: 0,
+      afterExtensionDedup: 0,
       newIngested: 0,
+      serverDeduped: 0,
       droppedDedup: 0,
+      sampleDropped: [],
       errors: ['No valid search providers enabled.'],
     };
   }
@@ -184,21 +211,48 @@ export async function runSearchPipeline({
     );
   }
 
+  const boardsSearched = activeProviders.map((p) => p.id);
   const totalFound = rawPooled.length;
   if (totalFound === 0) {
     return {
       ok: true,
       termsSearched: terms,
+      boardsSearched,
       totalFound: 0,
+      afterLocationFilter: 0,
+      afterNormalize: 0,
+      afterExtensionDedup: 0,
       newIngested: 0,
+      serverDeduped: 0,
       droppedDedup: 0,
+      sampleDropped: [],
       errors,
     };
   }
 
+  const sampleDropped: DroppedJobSample[] = [];
+  const pushSample = (job: RawAggregatorJob | Record<string, unknown>, dropReason: string) => {
+    if (sampleDropped.length >= 50) return;
+    sampleDropped.push({
+      title: typeof job.title === 'string' ? job.title.slice(0, 200) : '',
+      company: typeof job.company === 'string' ? job.company.slice(0, 120) : '',
+      location: typeof job.location === 'string' ? job.location.slice(0, 120) : '',
+      source: typeof job.source === 'string' ? job.source.slice(0, 60) : '',
+      url: typeof job.url === 'string' ? job.url.slice(0, 500) : '',
+      dropReason,
+    });
+  };
+
   // Location filter check
   const matchLocation = buildLocationFilter(config?.locationFilter);
-  const locationFiltered = rawPooled.filter((job) => matchLocation(job));
+  const locationFiltered: RawAggregatorJob[] = [];
+  for (const job of rawPooled) {
+    if (matchLocation(job)) {
+      locationFiltered.push(job);
+    } else {
+      pushSample(job, 'location_filtered');
+    }
+  }
 
   // Normalize jobs to Phase 01 canonical shape
   const normalized = [];
@@ -206,6 +260,7 @@ export async function runSearchPipeline({
     try {
       normalized.push(normalizeJob(raw, raw.source));
     } catch (err: any) {
+      pushSample(raw, 'malformed');
       logger.warn?.(`[aggregator-search] skipped malformed job: ${err?.message || err}`);
     }
   }
@@ -217,13 +272,27 @@ export async function runSearchPipeline({
   const dedupCache = cache || createSessionCache();
   const survivors = await dedupJobs(withFps, dedupCache);
   const droppedDedup = withFps.length - survivors.length;
+  if (survivors.length < withFps.length) {
+    const survivorSet = new Set(survivors);
+    for (const job of withFps) {
+      if (!survivorSet.has(job)) {
+        pushSample(job, 'extension_dedup');
+      }
+    }
+  }
 
   let newIngested = 0;
+  let serverDeduped = 0;
   let ingestionFailed = false;
   if (survivors.length > 0 && sendJobs) {
     try {
-      await sendJobs({ jobs: survivors });
-      newIngested = survivors.length;
+      const ingestRes = await sendJobs({ jobs: survivors });
+      if (ingestRes && typeof ingestRes.ingested === 'number') {
+        newIngested = ingestRes.ingested;
+        serverDeduped = Number(ingestRes.deduped ?? Math.max(0, survivors.length - newIngested));
+      } else {
+        newIngested = survivors.length;
+      }
     } catch (err: any) {
       ingestionFailed = true;
       errors.push(`Failed to ingest jobs to server: ${err?.message || err}`);
@@ -231,11 +300,17 @@ export async function runSearchPipeline({
   }
 
   return {
-    ok: !ingestionFailed && (errors.length === 0 || newIngested > 0),
+    ok: !ingestionFailed && (errors.length === 0 || newIngested > 0 || serverDeduped > 0),
     termsSearched: terms,
+    boardsSearched,
     totalFound,
+    afterLocationFilter: locationFiltered.length,
+    afterNormalize: normalized.length,
+    afterExtensionDedup: survivors.length,
     newIngested,
+    serverDeduped,
     droppedDedup,
+    sampleDropped,
     errors,
   };
 }

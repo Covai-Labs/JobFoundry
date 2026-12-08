@@ -17,6 +17,33 @@ interface PipelineJob {
   updated_at: number;
 }
 
+interface ExtensionSearchRun {
+  id: string;
+  createdAt: number;
+  runType?: 'discover' | 'search' | 'scan';
+  triggerSource?: 'manual' | 'scheduled' | 'shortcut';
+  durationMs?: number;
+  termsSearched: string[];
+  boardsSearched: string[];
+  portalsSearched?: string[];
+  totalFound: number;
+  afterLocationFilter: number;
+  afterNormalize: number;
+  afterExtensionDedup: number;
+  serverIngested: number;
+  serverDeduped: number;
+  errors: string[];
+  sampleDropped: Array<{
+    title: string;
+    company: string;
+    location: string;
+    source: string;
+    url: string;
+    dropReason: string;
+  }>;
+  responsePayload?: Record<string, unknown> | null;
+}
+
 interface PipelineStats {
   total: number;
   unscored: number;
@@ -38,6 +65,9 @@ export const PipelineView: React.FC<{
   const [jobs, setJobs] = useState<PipelineJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [funnelData, setFunnelData] = useState<FunnelData | null>(null);
+  const [searchRuns, setSearchRuns] = useState<ExtensionSearchRun[]>([]);
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+  const [showRunHistory, setShowRunHistory] = useState(true);
   const [filter, setFilter] = useState<
     'all' | 'unscored' | 'scored' | 'tailored' | 'failed' | 'invalid'
   >('all');
@@ -57,13 +87,14 @@ export const PipelineView: React.FC<{
   const fetchPipelineData = async () => {
     setLoading(true);
     try {
-      const [statsData, jobsData, activeResume, funnelRes] = await Promise.all([
+      const [statsData, jobsData, activeResume, funnelRes, runsData] = await Promise.all([
         api
           .getPipelineStats()
           .catch(() => ({ total: 0, unscored: 0, scored: 0, tailored: 0, failed: 0 })),
         api.getPipelineJobs({ sort_by: sortField, order: sortOrder }).catch(() => []),
         api.getActiveResume().catch(() => null),
         api.getFunnelStats().catch(() => null),
+        api.getExtensionSearchRuns().catch(() => []),
       ]);
       setStats(statsData);
       setJobs(jobsData);
@@ -71,6 +102,7 @@ export const PipelineView: React.FC<{
       if (funnelRes) {
         setFunnelData(funnelRes);
       }
+      setSearchRuns(runsData);
     } catch (err) {
       console.error('Failed to load pipeline data:', err);
     } finally {
@@ -374,6 +406,435 @@ export const PipelineView: React.FC<{
 
         {/* Application Conversion Funnel (Issue #152) */}
         <PipelineFunnel data={funnelData ?? undefined} loading={loading} />
+
+        {/* Extension Discovery & Scan Run History */}
+        {searchRuns.length > 0 && (
+          <div className="card" style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '1rem',
+                flexWrap: 'wrap',
+                marginBottom: '0.75rem',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                  Extension Run History &amp; Diagnostics ({searchRuns.length})
+                </h3>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  Latest run ({new Date(searchRuns[0].createdAt).toLocaleString()}) ·{' '}
+                  {searchRuns[0].runType === 'discover'
+                    ? 'Find Jobs (Boards + Portals)'
+                    : searchRuns[0].runType === 'scan'
+                      ? 'Scan Portals'
+                      : 'Search Boards'}{' '}
+                  ({searchRuns[0].triggerSource ?? 'manual'})
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setShowRunHistory((prev) => !prev);
+                }}
+              >
+                {showRunHistory ? 'Collapse History' : `Show All Runs (${searchRuns.length})`}
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                gap: '0.75rem',
+              }}
+            >
+              {[
+                { label: 'Raw Found', value: searchRuns[0].totalFound },
+                { label: 'After Location', value: searchRuns[0].afterLocationFilter },
+                { label: 'After Normalize', value: searchRuns[0].afterNormalize },
+                { label: 'After Ext Dedup', value: searchRuns[0].afterExtensionDedup },
+                { label: 'Server Ingested', value: searchRuns[0].serverIngested },
+                { label: 'Already in DB', value: searchRuns[0].serverDeduped },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  style={{
+                    padding: '0.65rem 0.75rem',
+                    borderRadius: 'var(--radius-sm, 6px)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-input)',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '0.7rem',
+                      color: 'var(--text-muted)',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {step.label}
+                  </div>
+                  <div
+                    style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}
+                  >
+                    {step.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {showRunHistory && (
+              <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                  <thead>
+                    <tr
+                      style={{
+                        borderBottom: '1px solid var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Time</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Type</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Trigger</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Sources</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Found</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Ingested</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Duration</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Status</th>
+                      <th style={{ padding: '0.45rem 0.5rem' }}>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {searchRuns.map((run) => {
+                      const isExpanded = expandedRunId === run.id;
+                      const typeLabel =
+                        run.runType === 'discover'
+                          ? 'Discover'
+                          : run.runType === 'scan'
+                            ? 'Portals'
+                            : 'Boards';
+                      const boardsCount = run.boardsSearched.length;
+                      const portalsCount = run.portalsSearched?.length ?? 0;
+                      const sourcesSummary =
+                        [
+                          boardsCount > 0
+                            ? `${boardsCount} board${boardsCount === 1 ? '' : 's'}`
+                            : null,
+                          portalsCount > 0
+                            ? `${portalsCount} portal${portalsCount === 1 ? '' : 's'}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' + ') || '—';
+                      const durationLabel =
+                        typeof run.durationMs === 'number' && run.durationMs > 0
+                          ? `${(run.durationMs / 1000).toFixed(1)}s`
+                          : '—';
+
+                      return (
+                        <React.Fragment key={run.id}>
+                          <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                            <td
+                              style={{
+                                padding: '0.45rem 0.5rem',
+                                color: 'var(--text-primary)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {new Date(run.createdAt).toLocaleString()}
+                            </td>
+                            <td
+                              style={{
+                                padding: '0.45rem 0.5rem',
+                                color: 'var(--text-primary)',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {typeLabel}
+                            </td>
+                            <td
+                              style={{ padding: '0.45rem 0.5rem', color: 'var(--text-secondary)' }}
+                            >
+                              {run.triggerSource ?? 'manual'}
+                            </td>
+                            <td
+                              style={{ padding: '0.45rem 0.5rem', color: 'var(--text-secondary)' }}
+                            >
+                              {sourcesSummary}
+                            </td>
+                            <td style={{ padding: '0.45rem 0.5rem', color: 'var(--text-primary)' }}>
+                              {run.totalFound}
+                            </td>
+                            <td
+                              style={{
+                                padding: '0.45rem 0.5rem',
+                                color: 'var(--text-primary)',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {run.serverIngested}
+                            </td>
+                            <td
+                              style={{ padding: '0.45rem 0.5rem', color: 'var(--text-secondary)' }}
+                            >
+                              {durationLabel}
+                            </td>
+                            <td
+                              style={{
+                                padding: '0.45rem 0.5rem',
+                                color:
+                                  run.errors.length > 0
+                                    ? 'var(--color-red, #ef4444)'
+                                    : 'var(--color-green, #10b981)',
+                              }}
+                            >
+                              {run.errors.length > 0 ? `${run.errors.length} note/error` : 'OK'}
+                            </td>
+                            <td style={{ padding: '0.45rem 0.5rem' }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  setExpandedRunId(isExpanded ? null : run.id);
+                                }}
+                              >
+                                {isExpanded ? 'Hide' : 'Inspect'}
+                              </button>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr
+                              style={{
+                                borderBottom: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-input)',
+                              }}
+                            >
+                              <td colSpan={9} style={{ padding: '0.85rem' }}>
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '0.75rem',
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      gap: '1rem',
+                                      fontSize: '0.78rem',
+                                      color: 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    <span>
+                                      <strong>Run ID:</strong> {run.id}
+                                    </span>
+                                    <span>
+                                      <strong>Terms:</strong>{' '}
+                                      {run.termsSearched.length > 0
+                                        ? run.termsSearched.join(', ')
+                                        : '—'}
+                                    </span>
+                                    <span>
+                                      <strong>Boards:</strong>{' '}
+                                      {run.boardsSearched.length > 0
+                                        ? run.boardsSearched.join(', ')
+                                        : '—'}
+                                    </span>
+                                    <span>
+                                      <strong>Portals:</strong>{' '}
+                                      {run.portalsSearched && run.portalsSearched.length > 0
+                                        ? run.portalsSearched.join(', ')
+                                        : '—'}
+                                    </span>
+                                  </div>
+
+                                  {run.errors.length > 0 && (
+                                    <div>
+                                      <div
+                                        style={{
+                                          fontSize: '0.75rem',
+                                          fontWeight: 600,
+                                          color: 'var(--text-primary)',
+                                          marginBottom: '0.25rem',
+                                        }}
+                                      >
+                                        Errors / Warnings
+                                      </div>
+                                      <ul
+                                        style={{
+                                          margin: 0,
+                                          paddingLeft: '1.1rem',
+                                          fontSize: '0.78rem',
+                                          color: 'var(--text-secondary)',
+                                        }}
+                                      >
+                                        {run.errors.map((errMsg, idx) => (
+                                          <li key={idx}>{errMsg}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+
+                                  {run.sampleDropped.length > 0 && (
+                                    <div style={{ overflowX: 'auto' }}>
+                                      <div
+                                        style={{
+                                          fontSize: '0.75rem',
+                                          fontWeight: 600,
+                                          color: 'var(--text-primary)',
+                                          marginBottom: '0.25rem',
+                                        }}
+                                      >
+                                        Dropped Sample ({run.sampleDropped.length})
+                                      </div>
+                                      <table
+                                        style={{
+                                          width: '100%',
+                                          borderCollapse: 'collapse',
+                                          fontSize: '0.75rem',
+                                        }}
+                                      >
+                                        <thead>
+                                          <tr
+                                            style={{
+                                              borderBottom: '1px solid var(--border-subtle)',
+                                              color: 'var(--text-muted)',
+                                              textAlign: 'left',
+                                            }}
+                                          >
+                                            <th style={{ padding: '0.35rem 0.45rem' }}>Title</th>
+                                            <th style={{ padding: '0.35rem 0.45rem' }}>Company</th>
+                                            <th style={{ padding: '0.35rem 0.45rem' }}>Location</th>
+                                            <th style={{ padding: '0.35rem 0.45rem' }}>Source</th>
+                                            <th style={{ padding: '0.35rem 0.45rem' }}>
+                                              Drop Reason
+                                            </th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {run.sampleDropped.map((item, idx) => (
+                                            <tr
+                                              key={`${item.url}-${idx}`}
+                                              style={{
+                                                borderBottom: '1px solid var(--border-subtle)',
+                                              }}
+                                            >
+                                              <td
+                                                style={{
+                                                  padding: '0.35rem 0.45rem',
+                                                  color: 'var(--text-primary)',
+                                                }}
+                                              >
+                                                {/^https?:\/\//i.test(item.url) ? (
+                                                  <a
+                                                    href={item.url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    style={{
+                                                      color: 'var(--text-primary)',
+                                                      textDecoration: 'underline',
+                                                    }}
+                                                  >
+                                                    {item.title || 'Untitled'}
+                                                  </a>
+                                                ) : (
+                                                  item.title || 'Untitled'
+                                                )}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '0.35rem 0.45rem',
+                                                  color: 'var(--text-secondary)',
+                                                }}
+                                              >
+                                                {item.company || '—'}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '0.35rem 0.45rem',
+                                                  color: 'var(--text-secondary)',
+                                                }}
+                                              >
+                                                {item.location || '—'}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '0.35rem 0.45rem',
+                                                  color: 'var(--text-secondary)',
+                                                }}
+                                              >
+                                                {item.source || '—'}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '0.35rem 0.45rem',
+                                                  color: 'var(--text-muted)',
+                                                }}
+                                              >
+                                                {item.dropReason}
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+
+                                  <div>
+                                    <div
+                                      style={{
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                        color: 'var(--text-primary)',
+                                        marginBottom: '0.25rem',
+                                      }}
+                                    >
+                                      Full Response Payload
+                                    </div>
+                                    {run.responsePayload ? (
+                                      <pre
+                                        style={{
+                                          margin: 0,
+                                          padding: '0.6rem',
+                                          borderRadius: 'var(--radius-sm, 6px)',
+                                          border: '1px solid var(--border-subtle)',
+                                          background: 'var(--bg-card)',
+                                          color: 'var(--text-primary)',
+                                          fontSize: '0.72rem',
+                                          maxHeight: '260px',
+                                          overflow: 'auto',
+                                        }}
+                                      >
+                                        {JSON.stringify(run.responsePayload, null, 2)}
+                                      </pre>
+                                    ) : (
+                                      <div
+                                        style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
+                                      >
+                                        Full response payload is retained for the latest 7 runs and
+                                        pruned on older runs.
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Filter Controls */}
         <div

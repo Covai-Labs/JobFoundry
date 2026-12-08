@@ -222,7 +222,6 @@ export const indeedSearchProvider: AggregatorSearchProvider = {
             seenKeys.add(job.url);
             collected.push(job);
           }
-          if (collected.length >= resultsWanted) break;
         }
 
         if (collected.length >= resultsWanted || !nextCursor) break;

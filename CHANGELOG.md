@@ -4,6 +4,13 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.14.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.14.0...v0.14.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* normalize OpenRouter models for LiteLLM, port _ip-guard for MV3, and strip empty resume URLs ([#271](https://github.com/Covai-Labs/JobFoundry/issues/271)) ([a7aada4](https://github.com/Covai-Labs/JobFoundry/commit/a7aada4d8cf25d54496a156d00712ceb7b5a5a4a))
+
 ## [0.14.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.13.0...v0.14.0) (2026-12-07)
 
 
