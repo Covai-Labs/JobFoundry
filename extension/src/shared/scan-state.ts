@@ -1,6 +1,6 @@
 export interface ScanState {
   inProgress: boolean;
-  type: 'search' | 'scan' | 'capture' | null;
+  type: 'discover' | 'search' | 'scan' | 'capture' | null;
   statusMessage: string;
   termsSearched?: string[];
   currentTerm?: string;
@@ -33,7 +33,9 @@ export function sanitizeScanState(raw: unknown): ScanState {
   const obj = raw as Record<string, unknown>;
   const rawType = obj.type;
   const validType: ScanState['type'] =
-    rawType === 'search' || rawType === 'scan' || rawType === 'capture' ? rawType : null;
+    rawType === 'discover' || rawType === 'search' || rawType === 'scan' || rawType === 'capture'
+      ? rawType
+      : null;
 
   const isStale =
     Boolean(obj.inProgress) &&
@@ -127,6 +129,7 @@ export async function resetScanState(opts: { storageImpl?: any } = {}): Promise<
       type: null,
       statusMessage: 'Ready',
       currentTerm: undefined,
+      errors: [],
     },
     opts
   );

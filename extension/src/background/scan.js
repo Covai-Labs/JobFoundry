@@ -44,6 +44,7 @@ export async function runScanPipeline({
   cache = null,
   logger = console,
   now = Date.now,
+  onSummary = null,
 } = {}) {
   const config = portals !== null ? { portals } : getConfig ? await getConfig() : { portals: {} };
   const portalEntries = config.portals ?? {};
@@ -99,14 +100,18 @@ export async function runScanPipeline({
   // Phase 1 — fetch from every enabled portal (independent, run in parallel).
   const httpCtx = makeHttpCtx();
   const pooled = [];
+  const portalErrors = [];
+  const portalCounts = {};
   await Promise.all(
     enabled.map(async ({ name, entry, provider }) => {
       try {
         const jobs = await provider.fetch(entry, httpCtx);
-        pooled.push(
-          ...(Array.isArray(jobs) ? jobs.map((j) => ({ ...j, _provider: provider.id })) : [])
-        );
+        const list = Array.isArray(jobs) ? jobs : [];
+        portalCounts[name] = list.length;
+        pooled.push(...list.map((j) => ({ ...j, _provider: provider.id })));
       } catch (err) {
+        const msg = `${name} (${provider.id}): ${err?.message ?? err}`;
+        portalErrors.push(msg);
         logger.warn?.(`[scan] ${name} (${provider.id}): fetch failed — ${err?.message ?? err}`);
       }
     })
@@ -220,8 +225,38 @@ export async function runScanPipeline({
 
   const deduped = await dedupJobs(survivors, dedupCache, { now: now() });
 
+  let sendResult = null;
   if (deduped.length > 0 && sendJobs) {
-    await sendJobs({ jobs: deduped });
+    sendResult = await sendJobs({ jobs: deduped });
+  }
+
+  if (typeof onSummary === 'function') {
+    const serverIngested =
+      typeof sendResult?.ingested === 'number'
+        ? sendResult.ingested
+        : typeof sendResult?.newIngested === 'number'
+          ? sendResult.newIngested
+          : deduped.length;
+    const serverDeduped =
+      typeof sendResult?.deduped === 'number'
+        ? sendResult.deduped
+        : Math.max(0, deduped.length - serverIngested);
+    try {
+      await onSummary({
+        portalsScanned: enabled.map((p) => p.name),
+        portalCounts,
+        totalFetched: pooled.length,
+        passedFilters: filtered.length,
+        afterLiveness: survivors.length,
+        dedupedCount: deduped.length,
+        serverIngested,
+        serverDeduped,
+        errors: portalErrors,
+        sendResult,
+      });
+    } catch {
+      // Ignore summary callback errors
+    }
   }
 
   // Record scan history run

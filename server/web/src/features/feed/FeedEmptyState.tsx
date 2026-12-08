@@ -1,5 +1,7 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { DiscoverSplitButton } from './DiscoverSplitButton';
+import type { ExtensionScanState } from './useExtensionBridge';
 
 interface FeedEmptyStateProps {
   /** True when the status filter is the default "Needs Action" queue. */
@@ -12,8 +14,10 @@ interface FeedEmptyStateProps {
   isExtensionPaired: boolean;
   onShowAll: () => void;
   onResetFilters: () => void;
+  onDiscoverJobs?: () => void;
   onSearchBoards?: () => void;
   onScanPortals?: () => void;
+  scanState?: ExtensionScanState | null;
   isScanning?: boolean;
 }
 
@@ -30,8 +34,10 @@ export const FeedEmptyState: React.FC<FeedEmptyStateProps> = ({
   isExtensionPaired,
   onShowAll,
   onResetFilters,
+  onDiscoverJobs,
   onSearchBoards,
   onScanPortals,
+  scanState,
   isScanning = false,
 }) => {
   if (isQueueView && !hasActiveFilters && totalJobs > 0) {
@@ -207,27 +213,15 @@ export const FeedEmptyState: React.FC<FeedEmptyStateProps> = ({
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-              {onSearchBoards && (
-                <button
-                  type="button"
-                  onClick={onSearchBoards}
-                  disabled={isScanning}
-                  className="btn btn-primary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                >
-                  🔍 {isScanning ? 'Searching...' : 'Search Job Boards'}
-                </button>
-              )}
-              {onScanPortals && (
-                <button
-                  type="button"
-                  onClick={onScanPortals}
-                  disabled={isScanning}
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                >
-                  🚀 {isScanning ? 'Scanning...' : 'Scan Portals Now'}
-                </button>
+              {(onDiscoverJobs || onSearchBoards || onScanPortals) && (
+                <DiscoverSplitButton
+                  onDiscoverJobs={onDiscoverJobs ?? onSearchBoards ?? onScanPortals!}
+                  onSearchBoards={onSearchBoards}
+                  onScanPortals={onScanPortals}
+                  scanState={scanState}
+                  isScanning={isScanning}
+                  variant="primary"
+                />
               )}
               <a
                 href="/settings?tab=sync"

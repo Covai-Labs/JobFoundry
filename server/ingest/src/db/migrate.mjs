@@ -126,6 +126,58 @@ export function migrate(db) {
      WHERE id = (SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1)
        AND NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)`
   );
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS search_runs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        run_type TEXT NOT NULL DEFAULT 'search',
+        trigger_source TEXT NOT NULL DEFAULT 'manual',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        terms_json TEXT NOT NULL DEFAULT '[]',
+        boards_json TEXT NOT NULL DEFAULT '[]',
+        portals_json TEXT NOT NULL DEFAULT '[]',
+        total_found INTEGER NOT NULL DEFAULT 0,
+        after_location INTEGER NOT NULL DEFAULT 0,
+        after_normalize INTEGER NOT NULL DEFAULT 0,
+        after_dedup INTEGER NOT NULL DEFAULT 0,
+        server_ingested INTEGER NOT NULL DEFAULT 0,
+        server_deduped INTEGER NOT NULL DEFAULT 0,
+        errors_json TEXT NOT NULL DEFAULT '[]',
+        sample_dropped_json TEXT NOT NULL DEFAULT '[]',
+        response_json TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_search_runs_user_created ON search_runs(user_id, created_at DESC);
+    `);
+  } catch (err) {
+    if (!String(err?.message || err).includes('already exists')) {
+      throw err;
+    }
+  }
+
+  const searchRunCols = new Set(
+    db
+      .prepare('PRAGMA table_info(search_runs)')
+      .all()
+      .map((c) => c.name)
+  );
+  const searchRunMigrations = [
+    ['run_type', "ALTER TABLE search_runs ADD COLUMN run_type TEXT NOT NULL DEFAULT 'search'"],
+    [
+      'trigger_source',
+      "ALTER TABLE search_runs ADD COLUMN trigger_source TEXT NOT NULL DEFAULT 'manual'",
+    ],
+    ['duration_ms', 'ALTER TABLE search_runs ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0'],
+    ['portals_json', "ALTER TABLE search_runs ADD COLUMN portals_json TEXT NOT NULL DEFAULT '[]'"],
+    ['response_json', 'ALTER TABLE search_runs ADD COLUMN response_json TEXT'],
+  ];
+  for (const [col, sql] of searchRunMigrations) {
+    if (!searchRunCols.has(col)) {
+      db.exec(sql);
+    }
+  }
+
   backfillReposts(db);
   initConnectionsStore(db);
 }

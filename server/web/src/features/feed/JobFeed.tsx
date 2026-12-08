@@ -14,8 +14,9 @@ import {
   getStatusLabel,
 } from '../../lib/jobStages';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import { Search, LayoutList, LayoutGrid, X, Keyboard, Compass } from 'lucide-react';
+import { Search, LayoutList, LayoutGrid, X, Keyboard } from 'lucide-react';
 import { IngestionProgressBar } from './IngestionProgressBar';
+import { DiscoverSplitButton } from './DiscoverSplitButton';
 import { useExtensionBridge } from './useExtensionBridge';
 
 /** Below this width the split triage station collapses to cards. */
@@ -66,6 +67,7 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     isExtensionAvailable,
     scanState,
     bannerDismissed,
+    triggerDiscoverJobs,
     triggerSearchBoards,
     triggerScanPortals,
     dismissBanner,
@@ -451,8 +453,10 @@ export const JobFeed: React.FC<JobFeedProps> = ({
           setFilters((f) => ({ ...f, status: 'all' }));
         }}
         onResetFilters={resetFilters}
+        onDiscoverJobs={triggerDiscoverJobs}
         onSearchBoards={triggerSearchBoards}
         onScanPortals={triggerScanPortals}
+        scanState={scanState}
         isScanning={Boolean(scanState?.inProgress)}
       />
     );
@@ -710,51 +714,12 @@ export const JobFeed: React.FC<JobFeedProps> = ({
           )}
 
           {/* Quick Job Discovery Actions */}
-          <div
-            className="feed-discovery-actions"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-          >
-            <button
-              type="button"
-              onClick={triggerSearchBoards}
-              disabled={Boolean(scanState?.inProgress)}
-              className="btn btn-secondary btn-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                whiteSpace: 'nowrap',
-              }}
-              title="Search job boards (LinkedIn, Indeed, Glassdoor, HiringCafe) for target role keywords"
-            >
-              <Search size={13} />
-              <span>
-                {scanState?.inProgress && scanState.type === 'search'
-                  ? 'Searching...'
-                  : 'Search Boards'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={triggerScanPortals}
-              disabled={Boolean(scanState?.inProgress)}
-              className="btn btn-secondary btn-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                whiteSpace: 'nowrap',
-              }}
-              title="Scan 38 portal feeds for matching opportunities"
-            >
-              <Compass size={13} />
-              <span>
-                {scanState?.inProgress && scanState.type === 'scan'
-                  ? 'Scanning...'
-                  : 'Scan Portals'}
-              </span>
-            </button>
-          </div>
+          <DiscoverSplitButton
+            onDiscoverJobs={triggerDiscoverJobs}
+            onSearchBoards={triggerSearchBoards}
+            onScanPortals={triggerScanPortals}
+            scanState={scanState}
+          />
 
           {/* View Mode Switcher — split view is hidden when the viewport can't fit it */}
           {!isNarrowViewport && (

@@ -683,7 +683,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
       negative: ['word:intern', 'junior', '.net', 'php', 'wordpress', 'embedded', 'firmware'],
     },
     locationFilter: {
-      allow: ['remote', 'worldwide', 'anywhere'],
+      allow: [],
       block: [],
     },
     portals: {},

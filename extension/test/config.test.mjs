@@ -17,7 +17,7 @@ test('defaults match the implementation plan table exactly', () => {
     },
     maxPostingAgeDays: 30,
     locationFilter: {
-      allow: ['remote', 'worldwide', 'anywhere'],
+      allow: [],
       block: [],
     },
     portals: {

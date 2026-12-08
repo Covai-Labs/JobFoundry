@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 
 export interface ExtensionScanState {
   inProgress: boolean;
-  type: 'search' | 'scan' | 'capture' | null;
+  type: 'discover' | 'search' | 'scan' | 'capture' | null;
   statusMessage: string;
   termsSearched?: string[];
   currentTerm?: string;
@@ -76,6 +76,13 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
         setBannerDismissed(false);
       }
 
+      if (type === 'JOBFOUNDRY_DISCOVER_RESPONSE') {
+        clearPendingTimeout();
+        if (result?.ok && result.newIngested > 0 && onRefreshJobs) {
+          onRefreshJobs();
+        }
+      }
+
       if (type === 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE') {
         clearPendingTimeout();
         if (result?.ok && result.newIngested > 0 && onRefreshJobs) {
@@ -100,8 +107,11 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
 
   const sendBridgeRequest = useCallback(
     (
-      type: 'search' | 'scan',
-      requestType: 'JOBFOUNDRY_SEARCH_BOARDS_REQUEST' | 'JOBFOUNDRY_SCAN_PORTALS_REQUEST',
+      type: 'discover' | 'search' | 'scan',
+      requestType:
+        | 'JOBFOUNDRY_DISCOVER_REQUEST'
+        | 'JOBFOUNDRY_SEARCH_BOARDS_REQUEST'
+        | 'JOBFOUNDRY_SCAN_PORTALS_REQUEST',
       initialMessage: string,
       timeoutMessage: string
     ) => {
@@ -151,6 +161,15 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
     [clearPendingTimeout, isExtensionAvailable]
   );
 
+  const triggerDiscoverJobs = useCallback(() => {
+    sendBridgeRequest(
+      'discover',
+      'JOBFOUNDRY_DISCOVER_REQUEST',
+      'Finding jobs across job boards & portals...',
+      'Discovery request timed out. Please ensure the JobFoundry extension is installed and active.'
+    );
+  }, [sendBridgeRequest]);
+
   const triggerSearchBoards = useCallback(() => {
     sendBridgeRequest(
       'search',
@@ -164,7 +183,7 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
     sendBridgeRequest(
       'scan',
       'JOBFOUNDRY_SCAN_PORTALS_REQUEST',
-      'Scanning 38 portal feeds...',
+      'Scanning portal feeds...',
       'Scan request timed out. Please ensure the JobFoundry extension is installed and active.'
     );
   }, [sendBridgeRequest]);
@@ -177,6 +196,7 @@ export function useExtensionBridge(onRefreshJobs?: () => void) {
     isExtensionAvailable,
     scanState,
     bannerDismissed,
+    triggerDiscoverJobs,
     triggerSearchBoards,
     triggerScanPortals,
     dismissBanner,

@@ -679,6 +679,38 @@ export class ApiClient {
     return res.funnel;
   }
 
+  async getExtensionSearchRuns(): Promise<
+    Array<{
+      id: string;
+      createdAt: number;
+      runType?: 'discover' | 'search' | 'scan';
+      triggerSource?: 'manual' | 'scheduled' | 'shortcut';
+      durationMs?: number;
+      termsSearched: string[];
+      boardsSearched: string[];
+      portalsSearched?: string[];
+      totalFound: number;
+      afterLocationFilter: number;
+      afterNormalize: number;
+      afterExtensionDedup: number;
+      serverIngested: number;
+      serverDeduped: number;
+      errors: string[];
+      sampleDropped: Array<{
+        title: string;
+        company: string;
+        location: string;
+        source: string;
+        url: string;
+        dropReason: string;
+      }>;
+      responsePayload?: Record<string, any> | null;
+    }>
+  > {
+    const res = await this.request<{ runs: any[] }>('/api/v1/extension/search-runs');
+    return Array.isArray(res?.runs) ? res.runs : [];
+  }
+
   async getPipelineJobs(paramsObj: { sort_by?: string; order?: string } = {}): Promise<any[]> {
     const params = new URLSearchParams();
     if (paramsObj.sort_by) params.set('sort_by', paramsObj.sort_by);

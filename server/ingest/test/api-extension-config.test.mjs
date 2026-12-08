@@ -277,3 +277,85 @@ test('searchBoards and searchMaxResultsPerTerm validation', async () => {
     await app.close();
   }
 });
+
+test('POST & GET /api/v1/extension/search-runs keeps 100 runs and full response for last 7', async () => {
+  const db = openDb({ path: ':memory:' });
+  const app = buildApp({
+    db,
+    apiKeys: ['test-api-key'],
+    serverUrl: 'http://localhost:8080',
+    logger: false,
+  });
+
+  try {
+    const unauth = await app.inject({
+      method: 'GET',
+      url: '/api/v1/extension/search-runs',
+    });
+    assert.equal(unauth.statusCode, 401);
+
+    for (let i = 0; i < 12; i++) {
+      const postRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/extension/search-runs',
+        headers: { authorization: 'Bearer test-api-key' },
+        payload: {
+          runType: i % 2 === 0 ? 'discover' : 'scan',
+          triggerSource: i % 3 === 0 ? 'scheduled' : 'manual',
+          durationMs: 1200 + i,
+          termsSearched: [`Role ${i}`],
+          boardsSearched: ['linkedin', 'hiringcafe'],
+          portalsSearched: ['greenhouse', 'lever'],
+          totalFound: 100 + i,
+          afterLocationFilter: 20,
+          afterNormalize: 20,
+          afterExtensionDedup: 5,
+          serverIngested: 1,
+          serverDeduped: 4,
+          sampleDropped: [
+            {
+              title: `Dropped Role ${i}`,
+              company: 'Acme',
+              location: 'Bengaluru',
+              source: 'linkedin',
+              url: `https://example.com/jobs/${i}`,
+              dropReason: 'location_filtered',
+            },
+          ],
+          responsePayload: { rawIndex: i, ok: true },
+        },
+      });
+      assert.equal(postRes.statusCode, 201);
+    }
+
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/extension/search-runs',
+      headers: { authorization: 'Bearer test-api-key' },
+    });
+    assert.equal(getRes.statusCode, 200);
+    const { runs } = getRes.json();
+    assert.equal(runs.length, 12);
+    assert.equal(runs[0].totalFound, 111);
+    assert.equal(runs[0].runType, 'scan');
+    assert.equal(runs[0].durationMs, 1211);
+    assert.deepEqual(runs[0].portalsSearched, ['greenhouse', 'lever']);
+    assert.equal(runs[0].afterLocationFilter, 20);
+    assert.equal(runs[0].serverIngested, 1);
+    assert.equal(runs[0].serverDeduped, 4);
+    assert.equal(runs[0].sampleDropped[0].dropReason, 'location_filtered');
+    // Latest 7 runs retain full responsePayload; older runs have responsePayload pruned to null
+    for (let idx = 0; idx < 7; idx++) {
+      assert.ok(runs[idx].responsePayload, `run ${idx} should retain responsePayload`);
+    }
+    for (let idx = 7; idx < runs.length; idx++) {
+      assert.equal(
+        runs[idx].responsePayload,
+        null,
+        `run ${idx} should have responsePayload pruned`
+      );
+    }
+  } finally {
+    await app.close();
+  }
+});

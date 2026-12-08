@@ -12,6 +12,9 @@ export const DOM = {
   scrapersCount: '#active-scrapers-count',
   autoConnect: '#auto-connect',
   captureTab: '#capture-tab',
+  discoverNow: '#discover-now',
+  discoverMenuToggle: '#discover-menu-toggle',
+  discoverMenu: '#discover-menu',
   searchBoardsNow: '#search-boards-now',
   scanNow: '#scan-now',
   passiveMode: '#passive-mode',
@@ -105,11 +108,24 @@ export async function hydrate({
 
 export function applyScanStateToUI(doc: Document, state: ScanState) {
   const status = $<HTMLElement>(doc, DOM.status);
+  const discoverBtn = $<HTMLButtonElement>(doc, DOM.discoverNow);
+  const discoverToggle = $<HTMLButtonElement>(doc, DOM.discoverMenuToggle);
   const searchBtn = $<HTMLButtonElement>(doc, DOM.searchBoardsNow);
   const scanBtn = $<HTMLButtonElement>(doc, DOM.scanNow);
   const captureBtn = $<HTMLButtonElement>(doc, DOM.captureTab);
 
   if (state.inProgress) {
+    if (discoverBtn) {
+      discoverBtn.disabled = true;
+      if (state.type === 'discover') {
+        discoverBtn.textContent = '⏳ Finding Jobs...';
+      } else if (state.type === 'search') {
+        discoverBtn.textContent = '⏳ Searching Boards...';
+      } else if (state.type === 'scan') {
+        discoverBtn.textContent = '⏳ Scanning Portals...';
+      }
+    }
+    if (discoverToggle) discoverToggle.disabled = true;
     if (searchBtn) {
       searchBtn.disabled = true;
       if (state.type === 'search') {
@@ -128,13 +144,18 @@ export function applyScanStateToUI(doc: Document, state: ScanState) {
       status.style.color = 'var(--accent, #6366f1)';
     }
   } else {
+    if (discoverBtn) {
+      discoverBtn.disabled = false;
+      discoverBtn.textContent = '🔍 Find Jobs Now';
+    }
+    if (discoverToggle) discoverToggle.disabled = false;
     if (searchBtn) {
       searchBtn.disabled = false;
-      searchBtn.textContent = '🔍 Search Job Boards';
+      searchBtn.textContent = '🔍 Search Boards Only';
     }
     if (scanBtn) {
       scanBtn.disabled = false;
-      scanBtn.textContent = '🚀 Scan Portals Now';
+      scanBtn.textContent = '🚀 Scan Portals Only';
     }
     if (captureBtn) captureBtn.disabled = false;
     if (status && state.statusMessage && state.statusMessage !== 'Ready') {
@@ -165,6 +186,7 @@ export async function autoConnect({
   try {
     const response = await send('popup:autoConnect', undefined);
     if (response?.ok) {
+      await hydrate({ doc });
       const userLabel = response.email || 'Logged In User';
       const userEmailEl = $<HTMLElement>(doc, DOM.userEmail);
       if (userEmailEl) userEmailEl.textContent = userLabel;
@@ -172,7 +194,6 @@ export async function autoConnect({
         status.textContent = `✅ Connected as ${userLabel}!`;
         status.style.color = '#10b981';
       }
-      await hydrate({ doc });
     } else {
       if (status) {
         status.textContent = response?.error || 'Auto-connect failed.';
@@ -279,7 +300,59 @@ export async function scanNow({
   } finally {
     if (scanBtn) {
       scanBtn.disabled = false;
-      scanBtn.textContent = '🚀 Scan Portals Now';
+      scanBtn.textContent = '🚀 Scan Portals Only';
+    }
+  }
+}
+
+export async function discoverNow({
+  doc = document,
+  sendMessage: send = sendMessage,
+}: {
+  doc?: Document;
+  sendMessage?: (type: 'popup:discoverNow', payload?: any) => Promise<any>;
+} = {}) {
+  const status = $<HTMLElement>(doc, DOM.status);
+  const discoverBtn = $<HTMLButtonElement>(doc, DOM.discoverNow);
+  const discoverToggle = $<HTMLButtonElement>(doc, DOM.discoverMenuToggle);
+  if (status) {
+    status.textContent = 'Finding jobs across job boards & portals...';
+    status.style.color = '';
+  }
+  if (discoverBtn) {
+    discoverBtn.disabled = true;
+    discoverBtn.textContent = '⏳ Finding Jobs...';
+  }
+  if (discoverToggle) {
+    discoverToggle.disabled = true;
+  }
+  try {
+    const response = await send('popup:discoverNow', undefined);
+    if (response?.ok) {
+      if (status) {
+        status.textContent = `✓ Found ${response.newIngested ?? 0} new job(s) (${response.boardIngested ?? 0} boards, ${response.portalIngested ?? 0} portals)`;
+        status.style.color = '#10b981';
+      }
+    } else if (response && !response.ok) {
+      if (status) {
+        status.textContent = `Find jobs failed: ${response.error || response.errors?.[0] || 'No jobs found'}`;
+        status.style.color = '#ef4444';
+      }
+    }
+    return response;
+  } catch (err: any) {
+    if (status) {
+      status.textContent = `Find jobs error: ${err?.message ?? err}`;
+      status.style.color = '#ef4444';
+    }
+    return { ok: false, error: err?.message ?? String(err) };
+  } finally {
+    if (discoverBtn) {
+      discoverBtn.disabled = false;
+      discoverBtn.textContent = '🔍 Find Jobs Now';
+    }
+    if (discoverToggle) {
+      discoverToggle.disabled = false;
     }
   }
 }
@@ -351,7 +424,7 @@ export async function searchBoardsNow({
   } finally {
     if (searchBtn) {
       searchBtn.disabled = false;
-      searchBtn.textContent = '🔍 Search Job Boards';
+      searchBtn.textContent = '🔍 Search Boards Only';
     }
   }
 }
@@ -488,11 +561,46 @@ export function init(opts: { doc?: Document; [key: string]: any } = {}) {
     captureCurrentTab(opts).catch(() => {});
   });
 
+  const discoverMenu = $<HTMLElement>(doc, DOM.discoverMenu);
+  const discoverToggle = $<HTMLButtonElement>(doc, DOM.discoverMenuToggle);
+  const closeDiscoverMenu = () => {
+    if (discoverMenu) discoverMenu.hidden = true;
+    discoverToggle?.setAttribute('aria-expanded', 'false');
+  };
+
+  $<HTMLButtonElement>(doc, DOM.discoverNow)?.addEventListener('click', () => {
+    closeDiscoverMenu();
+    discoverNow(opts).catch(() => {});
+  });
+
+  discoverToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!discoverMenu) return;
+    const willOpen = discoverMenu.hidden;
+    discoverMenu.hidden = !willOpen;
+    discoverToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+
+  doc.addEventListener('click', (e) => {
+    const target = e.target as Node | null;
+    if (
+      discoverMenu &&
+      !discoverMenu.hidden &&
+      target &&
+      !discoverMenu.contains(target) &&
+      target !== discoverToggle
+    ) {
+      closeDiscoverMenu();
+    }
+  });
+
   $<HTMLButtonElement>(doc, DOM.scanNow)?.addEventListener('click', () => {
+    closeDiscoverMenu();
     scanNow(opts).catch(() => {});
   });
 
   $<HTMLButtonElement>(doc, DOM.searchBoardsNow)?.addEventListener('click', () => {
+    closeDiscoverMenu();
     searchBoardsNow(opts).catch(() => {});
   });
 

@@ -504,6 +504,27 @@ export const ScraperSettingsTab: React.FC<ScraperSettingsTabProps> = ({
     });
   };
 
+  const LOCATION_PRESETS = [
+    'remote',
+    'worldwide',
+    'united states',
+    'india',
+    'united kingdom',
+    'canada',
+    'europe',
+    'emea',
+    'apac',
+  ];
+
+  const handleToggleLocationPreset = (preset: string) => {
+    const current = splitList(allowedLocDraft);
+    const exists = current.some((item) => item.toLowerCase() === preset.toLowerCase());
+    const next = exists
+      ? current.filter((item) => item.toLowerCase() !== preset.toLowerCase())
+      : [...current, preset];
+    handleAllowedLocChange(joinList(next));
+  };
+
   const handleBlockedLocChange = (text: string) => {
     setBlockedLocDraft(text);
     onChange({
@@ -870,15 +891,58 @@ export const ScraperSettingsTab: React.FC<ScraperSettingsTabProps> = ({
               >
                 Allowed Locations (comma-separated):
               </label>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.4rem',
+                  marginBottom: '0.5rem',
+                }}
+              >
+                {LOCATION_PRESETS.map((preset) => {
+                  const active = splitList(allowedLocDraft).some(
+                    (item) => item.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleToggleLocationPreset(preset)}
+                      aria-pressed={active}
+                      style={{
+                        padding: '0.2rem 0.6rem',
+                        fontSize: '0.75rem',
+                        borderRadius: '9999px',
+                        cursor: 'pointer',
+                        background: active
+                          ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                          : 'var(--btn-secondary-bg)',
+                        border: active
+                          ? '1px solid var(--accent-primary)'
+                          : '1px solid var(--border-subtle)',
+                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
               <input
                 id="allowed-locations-input"
                 type="text"
                 value={allowedLocDraft}
                 onChange={(e) => handleAllowedLocChange(e.target.value)}
-                placeholder="e.g. remote, worldwide, united states, europe"
+                placeholder="Leave empty for all locations, or e.g. remote, india, united states"
                 className="input-text"
                 style={{ width: '100%' }}
               />
+              <div
+                style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}
+              >
+                Empty allows all non-blocked locations. Add <code>remote</code> to restrict to
+                remote-only roles.
+              </div>
             </div>
 
             <div>
