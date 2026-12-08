@@ -540,11 +540,13 @@ main() {
   echo "  💖 Sponsor ongoing development: https://github.com/sponsors/deadrat-in"
   echo "  💬 Questions & Feedback: https://github.com/Covai-Labs/JobFoundry/discussions"
   echo ""
+  local quoted_dir
+  quoted_dir="$(printf '%q' "$TARGET_DIR")"
   echo -e "${BOLD}Useful Commands:${NC}"
-  echo "  View logs:    cd \"$TARGET_DIR\" && $COMPOSE_CMD logs -f"
-  echo "  Start stack:  cd \"$TARGET_DIR\" && $COMPOSE_CMD up -d"
-  echo "  Stop stack:   cd \"$TARGET_DIR\" && $COMPOSE_CMD down"
-  echo "  Restart:      cd \"$TARGET_DIR\" && $COMPOSE_CMD restart"
+  echo "  View logs:    cd $quoted_dir && $COMPOSE_CMD logs -f"
+  echo "  Start stack:  cd $quoted_dir && $COMPOSE_CMD up -d"
+  echo "  Stop stack:   cd $quoted_dir && $COMPOSE_CMD down"
+  echo "  Restart:      cd $quoted_dir && $COMPOSE_CMD restart"
   echo ""
 }
 
