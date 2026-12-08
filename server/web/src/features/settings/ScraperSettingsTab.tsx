@@ -907,7 +907,9 @@ export const ScraperSettingsTab: React.FC<ScraperSettingsTabProps> = ({
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => handleToggleLocationPreset(preset)}
+                      onClick={() => {
+                        handleToggleLocationPreset(preset);
+                      }}
                       aria-pressed={active}
                       style={{
                         padding: '0.2rem 0.6rem',

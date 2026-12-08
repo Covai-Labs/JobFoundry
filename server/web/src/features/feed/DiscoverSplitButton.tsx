@@ -31,7 +31,9 @@ export const DiscoverSplitButton: React.FC<DiscoverSplitButtonProps> = ({
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
   }, [menuOpen]);
 
   const primaryLabel = busy
@@ -75,7 +77,9 @@ export const DiscoverSplitButton: React.FC<DiscoverSplitButtonProps> = ({
       {(onSearchBoards || onScanPortals) && (
         <button
           type="button"
-          onClick={() => setMenuOpen((prev) => !prev)}
+          onClick={() => {
+            setMenuOpen((prev) => !prev);
+          }}
           disabled={busy}
           className={btnClass}
           aria-haspopup="menu"

@@ -101,13 +101,13 @@ export async function runScanPipeline({
   const httpCtx = makeHttpCtx();
   const pooled = [];
   const portalErrors = [];
-  const portalCounts = {};
+  const portalCounts = new Map();
   await Promise.all(
     enabled.map(async ({ name, entry, provider }) => {
       try {
         const jobs = await provider.fetch(entry, httpCtx);
         const list = Array.isArray(jobs) ? jobs : [];
-        portalCounts[name] = list.length;
+        portalCounts.set(name, list.length);
         pooled.push(...list.map((j) => ({ ...j, _provider: provider.id })));
       } catch (err) {
         const msg = `${name} (${provider.id}): ${err?.message ?? err}`;
@@ -251,7 +251,7 @@ export async function runScanPipeline({
       try {
         await onSummary({
           portalsScanned: enabled.map((p) => p.name),
-          portalCounts,
+          portalCounts: Object.fromEntries(portalCounts),
           totalFetched: pooled.length,
           passedFilters: filtered.length,
           afterLiveness: survivors.length,

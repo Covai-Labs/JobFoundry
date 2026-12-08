@@ -213,16 +213,20 @@ export const FeedEmptyState: React.FC<FeedEmptyStateProps> = ({
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-              {(onDiscoverJobs || onSearchBoards || onScanPortals) && (
-                <DiscoverSplitButton
-                  onDiscoverJobs={onDiscoverJobs ?? onSearchBoards ?? onScanPortals!}
-                  onSearchBoards={onSearchBoards}
-                  onScanPortals={onScanPortals}
-                  scanState={scanState}
-                  isScanning={isScanning}
-                  variant="primary"
-                />
-              )}
+              {(() => {
+                const discoverHandler = onDiscoverJobs ?? onSearchBoards ?? onScanPortals;
+                if (!discoverHandler) return null;
+                return (
+                  <DiscoverSplitButton
+                    onDiscoverJobs={discoverHandler}
+                    onSearchBoards={onSearchBoards}
+                    onScanPortals={onScanPortals}
+                    scanState={scanState}
+                    isScanning={isScanning}
+                    variant="primary"
+                  />
+                );
+              })()}
               <a
                 href="/settings?tab=sync"
                 className="btn btn-secondary btn-sm"

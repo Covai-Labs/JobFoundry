@@ -41,7 +41,7 @@ interface ExtensionSearchRun {
     url: string;
     dropReason: string;
   }>;
-  responsePayload?: Record<string, any> | null;
+  responsePayload?: Record<string, unknown> | null;
 }
 
 interface PipelineStats {
@@ -431,13 +431,15 @@ export const PipelineView: React.FC<{
                     : searchRuns[0].runType === 'scan'
                       ? 'Scan Portals'
                       : 'Search Boards'}{' '}
-                  ({searchRuns[0].triggerSource || 'manual'})
+                  ({searchRuns[0].triggerSource ?? 'manual'})
                 </div>
               </div>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setShowRunHistory((prev) => !prev)}
+                onClick={() => {
+                  setShowRunHistory((prev) => !prev);
+                }}
               >
                 {showRunHistory ? 'Collapse History' : `Show All Runs (${searchRuns.length})`}
               </button>
@@ -516,8 +518,8 @@ export const PipelineView: React.FC<{
                           : run.runType === 'scan'
                             ? 'Portals'
                             : 'Boards';
-                      const boardsCount = run.boardsSearched?.length || 0;
-                      const portalsCount = run.portalsSearched?.length || 0;
+                      const boardsCount = run.boardsSearched.length;
+                      const portalsCount = run.portalsSearched?.length ?? 0;
                       const sourcesSummary =
                         [
                           boardsCount > 0
@@ -558,7 +560,7 @@ export const PipelineView: React.FC<{
                             <td
                               style={{ padding: '0.45rem 0.5rem', color: 'var(--text-secondary)' }}
                             >
-                              {run.triggerSource || 'manual'}
+                              {run.triggerSource ?? 'manual'}
                             </td>
                             <td
                               style={{ padding: '0.45rem 0.5rem', color: 'var(--text-secondary)' }}
@@ -597,7 +599,9 @@ export const PipelineView: React.FC<{
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
-                                onClick={() => setExpandedRunId(isExpanded ? null : run.id)}
+                                onClick={() => {
+                                  setExpandedRunId(isExpanded ? null : run.id);
+                                }}
                               >
                                 {isExpanded ? 'Hide' : 'Inspect'}
                               </button>

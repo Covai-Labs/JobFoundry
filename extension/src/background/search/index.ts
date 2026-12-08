@@ -231,14 +231,14 @@ export async function runSearchPipeline({
   }
 
   const sampleDropped: DroppedJobSample[] = [];
-  const pushSample = (job: any, dropReason: string) => {
+  const pushSample = (job: RawAggregatorJob | Record<string, unknown>, dropReason: string) => {
     if (sampleDropped.length >= 50) return;
     sampleDropped.push({
-      title: typeof job?.title === 'string' ? job.title.slice(0, 200) : '',
-      company: typeof job?.company === 'string' ? job.company.slice(0, 120) : '',
-      location: typeof job?.location === 'string' ? job.location.slice(0, 120) : '',
-      source: typeof job?.source === 'string' ? job.source.slice(0, 60) : '',
-      url: typeof job?.url === 'string' ? job.url.slice(0, 500) : '',
+      title: typeof job.title === 'string' ? job.title.slice(0, 200) : '',
+      company: typeof job.company === 'string' ? job.company.slice(0, 120) : '',
+      location: typeof job.location === 'string' ? job.location.slice(0, 120) : '',
+      source: typeof job.source === 'string' ? job.source.slice(0, 60) : '',
+      url: typeof job.url === 'string' ? job.url.slice(0, 500) : '',
       dropReason,
     });
   };

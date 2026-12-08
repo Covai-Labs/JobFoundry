@@ -704,11 +704,38 @@ export class ApiClient {
         url: string;
         dropReason: string;
       }>;
-      responsePayload?: Record<string, any> | null;
+      responsePayload?: Record<string, unknown> | null;
     }>
   > {
-    const res = await this.request<{ runs: any[] }>('/api/v1/extension/search-runs');
-    return Array.isArray(res?.runs) ? res.runs : [];
+    const res = await this.request<{
+      runs: Array<{
+        id: string;
+        createdAt: number;
+        runType?: 'discover' | 'search' | 'scan';
+        triggerSource?: 'manual' | 'scheduled' | 'shortcut';
+        durationMs?: number;
+        termsSearched: string[];
+        boardsSearched: string[];
+        portalsSearched?: string[];
+        totalFound: number;
+        afterLocationFilter: number;
+        afterNormalize: number;
+        afterExtensionDedup: number;
+        serverIngested: number;
+        serverDeduped: number;
+        errors: string[];
+        sampleDropped: Array<{
+          title: string;
+          company: string;
+          location: string;
+          source: string;
+          url: string;
+          dropReason: string;
+        }>;
+        responsePayload?: Record<string, unknown> | null;
+      }>;
+    }>('/api/v1/extension/search-runs');
+    return Array.isArray(res.runs) ? res.runs : [];
   }
 
   async getPipelineJobs(paramsObj: { sort_by?: string; order?: string } = {}): Promise<any[]> {
