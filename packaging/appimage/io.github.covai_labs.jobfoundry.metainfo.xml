@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.covai_labs.jobfoundry</id>
+  <name>JobFoundry</name>
+  <summary>Job search pipeline with fit scoring, resume tailoring and PDF export</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>
+      JobFoundry is a local-first job search pipeline that scores job descriptions
+      against your master resume, tailors resumes using LLMs, exports ATS-friendly
+      PDFs, and provides a web dashboard paired with a browser extension.
+    </p>
+  </description>
+  <launchable type="desktop-id">jobfoundry.desktop</launchable>
+  <url type="homepage">https://github.com/Covai-Labs/JobFoundry</url>
+  <url type="bugtracker">https://github.com/Covai-Labs/JobFoundry/issues</url>
+  <provides>
+    <binary>jobfoundry</binary>
+  </provides>
+  <screenshots>
+    <screenshot type="default">
+      <caption>JobFoundry pipeline dashboard and browser sidebar</caption>
+      <image>https://raw.githubusercontent.com/Covai-Labs/JobFoundry/main/site/assets/screenshots/Screenshot%20sidebar%20and%20pipeline.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Scrapers and sidebar integration</caption>
+      <image>https://raw.githubusercontent.com/Covai-Labs/JobFoundry/main/site/assets/screenshots/Screenshot%20Scrapers%20and%20Sidebar.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Browser extension popup and appearance settings</caption>
+      <image>https://raw.githubusercontent.com/Covai-Labs/JobFoundry/main/site/assets/screenshots/Screenshot%20Extension%20popup%20and%20appearance.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Browser extension popup and scrapers</caption>
+      <image>https://raw.githubusercontent.com/Covai-Labs/JobFoundry/main/site/assets/screenshots/Screenshot%20Extension%20popup%20and%20scrapers.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1" />
+</component>

@@ -306,6 +306,10 @@ chmod +x "$APPDIR/AppRun"
 cp "$SCRIPT_DIR/jobfoundry.desktop" "$APPDIR/jobfoundry.desktop"
 ln -sfn ../../AppRun "$APPDIR/usr/bin/jobfoundry"
 
+mkdir -p "$APPDIR/usr/share/metainfo"
+cp "$SCRIPT_DIR/io.github.covai_labs.jobfoundry.metainfo.xml" \
+  "$APPDIR/usr/share/metainfo/io.github.covai_labs.jobfoundry.metainfo.xml"
+
 ICON_SRC="$REPO_ROOT/extension/public/icons/icon-512.png"
 cp "$ICON_SRC" "$APPDIR/jobfoundry.png"
 ln -sfn jobfoundry.png "$APPDIR/.DirIcon"
