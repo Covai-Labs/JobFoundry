@@ -193,8 +193,6 @@ export const hiringcafeSearchProvider: HiringCafeSearchProvider = {
         if (!job || seenUrls.has(job.url)) continue;
         seenUrls.add(job.url);
         jobs.push(job);
-
-        if (jobs.length >= resultsWanted) break;
       }
 
       page += 1;

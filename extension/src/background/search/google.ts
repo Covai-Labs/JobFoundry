@@ -97,7 +97,6 @@ export const googleSearchProvider: AggregatorSearchProvider = {
     options: SearchProviderOptions = {}
   ): Promise<RawAggregatorJob[]> {
     const fetchImpl = options.fetchFn || globalThis.fetch;
-    const resultsWanted = criteria.resultsWanted || 20;
 
     const queryParts = [criteria.searchTerm, 'jobs'];
     if (criteria.location) queryParts.push(criteria.location);
@@ -119,8 +118,7 @@ export const googleSearchProvider: AggregatorSearchProvider = {
       }
 
       const html = await res.text();
-      const jobs = parseGoogleJobsHtml(html);
-      return jobs.slice(0, resultsWanted);
+      return parseGoogleJobsHtml(html);
     } catch (err: any) {
       options.logger?.error?.(`[google-search] error: ${err?.message || err}`);
       return [];

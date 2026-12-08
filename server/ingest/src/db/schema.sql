@@ -129,4 +129,27 @@ CREATE TABLE IF NOT EXISTS user_connection_keys (
 
 CREATE INDEX IF NOT EXISTS idx_user_connection_keys_user ON user_connection_keys(user_id);
 
+CREATE TABLE IF NOT EXISTS search_runs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  run_type TEXT NOT NULL DEFAULT 'search',
+  trigger_source TEXT NOT NULL DEFAULT 'manual',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  terms_json TEXT NOT NULL DEFAULT '[]',
+  boards_json TEXT NOT NULL DEFAULT '[]',
+  portals_json TEXT NOT NULL DEFAULT '[]',
+  total_found INTEGER NOT NULL DEFAULT 0,
+  after_location INTEGER NOT NULL DEFAULT 0,
+  after_normalize INTEGER NOT NULL DEFAULT 0,
+  after_dedup INTEGER NOT NULL DEFAULT 0,
+  server_ingested INTEGER NOT NULL DEFAULT 0,
+  server_deduped INTEGER NOT NULL DEFAULT 0,
+  errors_json TEXT NOT NULL DEFAULT '[]',
+  sample_dropped_json TEXT NOT NULL DEFAULT '[]',
+  response_json TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_search_runs_user_created ON search_runs(user_id, created_at DESC);
+
 

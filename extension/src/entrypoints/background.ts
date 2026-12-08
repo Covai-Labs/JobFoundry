@@ -11,7 +11,7 @@ import { setScanState, getScanState, resetScanState } from '../shared/scan-state
 import type { Config, TitleFilterConfig } from '../shared/config.ts';
 import { runScanPipeline } from '../background/scan.js';
 import { runSearchPipeline } from '../background/search/index.ts';
-import { sendJobs } from '../shared/ingest-client.js';
+import { sendJobs, reportSearchRun } from '../shared/ingest-client.js';
 import { checkLiveness } from '../background/liveness/index.js';
 import { normalizeJob, withFingerprint } from '../background/normalize.js';
 import { fingerprintText } from '../background/fingerprint.js';
@@ -136,14 +136,19 @@ export default defineBackground(() => {
 
   api.alarms?.onAlarm?.addListener(async (alarm: any) => {
     if (alarm.name === SCAN_ALARM_NAME) {
+      const startedAt = Date.now();
       try {
         const config = await getConfig();
         if (config.serverUrl && config.apiKey) {
           await syncConfigFromServer(config.serverUrl, config.apiKey).catch(() => {});
           await flushOfflineJobs(sendJobs, { getConfig }).catch(() => {});
         }
-        await runScanPipeline({
+        let scanSummary: any = null;
+        const jobs = await runScanPipeline({
           getConfig,
+          onSummary: (summary: any) => {
+            scanSummary = summary;
+          },
           sendJobs: async (args) => {
             try {
               return await sendJobs(args);
@@ -155,8 +160,36 @@ export default defineBackground(() => {
             }
           },
         });
-      } catch (err) {
+        const scannedCount = Array.isArray(jobs) ? jobs.length : 0;
+        void reportSearchRun({
+          run: {
+            runType: 'scan',
+            triggerSource: 'scheduled',
+            durationMs: Date.now() - startedAt,
+            portalsSearched: scanSummary?.portalsScanned ?? [],
+            totalFound: scanSummary?.totalFetched ?? scannedCount,
+            afterLocationFilter: scanSummary?.passedFilters ?? scannedCount,
+            afterNormalize: scanSummary?.afterLiveness ?? scannedCount,
+            afterExtensionDedup: scanSummary?.dedupedCount ?? scannedCount,
+            serverIngested: scanSummary?.serverIngested ?? scannedCount,
+            serverDeduped: scanSummary?.serverDeduped ?? 0,
+            errors: scanSummary?.errors ?? [],
+            responsePayload: scanSummary ?? { scanned: scannedCount },
+          },
+          getConfig,
+        });
+      } catch (err: any) {
         console.error('Periodic scan error:', err);
+        void reportSearchRun({
+          run: {
+            runType: 'scan',
+            triggerSource: 'scheduled',
+            durationMs: Date.now() - startedAt,
+            errors: [err?.message ?? String(err)],
+            responsePayload: { ok: false, error: err?.message ?? String(err) },
+          },
+          getConfig,
+        });
       }
     }
   });
@@ -277,7 +310,7 @@ export default defineBackground(() => {
 
       if (command === 'search-boards-now') {
         void showTabToast('🔍 Searching job boards...', 'info', tabId);
-        const res: any = await executeSearchBoardsNow();
+        const res: any = await executeSearchBoardsNow('shortcut');
         if (res?.ok) {
           await showTabToast(
             `✓ Search complete: ${res.newIngested ?? 0} new job(s) ingested`,
@@ -296,7 +329,7 @@ export default defineBackground(() => {
 
       if (command === 'scan-now') {
         void showTabToast('🚀 Scanning portals...', 'info', tabId);
-        const res: any = await executeScanNow();
+        const res: any = await executeScanNow('shortcut');
         if (res?.ok) {
           await showTabToast(
             `✓ Scan complete: ${res.scanned ?? 0} job(s) queued`,
@@ -568,6 +601,14 @@ export default defineBackground(() => {
         await flushOfflineJobs(sendJobs, { getConfig }).catch(() => {});
       }
 
+      const currentScanState = await getScanState();
+      if (
+        !currentScanState.inProgress &&
+        (currentScanState.errors?.length || currentScanState.statusMessage !== 'Ready')
+      ) {
+        await resetScanState();
+      }
+
       return {
         ok: true,
         serverUrl: extracted.serverUrl,
@@ -580,7 +621,7 @@ export default defineBackground(() => {
     }
   });
 
-  const prepareOperation = async (type: 'scan' | 'search', statusMessage: string) => {
+  const prepareOperation = async (type: 'discover' | 'scan' | 'search', statusMessage: string) => {
     const currentScanState = await getScanState();
     if (currentScanState.inProgress) {
       return { ok: false as const, error: 'A search or scan is already in progress' };
@@ -617,38 +658,77 @@ export default defineBackground(() => {
     }
   };
 
-  const executeScanNow = async () => {
+  const executeScanNow = async (triggerSource: 'manual' | 'shortcut' = 'manual') => {
+    const startedAt = Date.now();
     try {
-      const prep = await prepareOperation('scan', 'Scanning 38 portal feeds...');
+      const prep = await prepareOperation('scan', 'Scanning portal feeds...');
       if (!prep.ok) return prep;
 
+      let scanSummary: any = null;
       const jobs = await runScanPipeline({
         getConfig,
         sendJobs: sendJobsWithOfflineFallback,
+        onSummary: (summary: any) => {
+          scanSummary = summary;
+        },
       });
       const scannedCount = Array.isArray(jobs) ? jobs.length : 0;
+      const ingestedCount = scanSummary?.serverIngested ?? scannedCount;
+      const errors = scanSummary?.errors ?? [];
+
+      void reportSearchRun({
+        run: {
+          runType: 'scan',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          portalsSearched: scanSummary?.portalsScanned ?? [],
+          totalFound: scanSummary?.totalFetched ?? scannedCount,
+          afterLocationFilter: scanSummary?.passedFilters ?? scannedCount,
+          afterNormalize: scanSummary?.afterLiveness ?? scannedCount,
+          afterExtensionDedup: scanSummary?.dedupedCount ?? scannedCount,
+          serverIngested: ingestedCount,
+          serverDeduped: scanSummary?.serverDeduped ?? 0,
+          errors,
+          responsePayload: scanSummary ?? { scanned: scannedCount },
+        },
+        getConfig,
+      });
+
       await setScanState({
         inProgress: false,
         type: 'scan',
-        statusMessage: `✓ Scan complete: ${scannedCount} job(s) matched keywords and queued`,
-        totalFound: scannedCount,
-        newIngested: scannedCount,
+        statusMessage: `✓ Scan complete: ${ingestedCount} new job(s) ingested (${scannedCount} matched)`,
+        totalFound: scanSummary?.totalFetched ?? scannedCount,
+        newIngested: ingestedCount,
+        errors,
         completedAt: Date.now(),
       });
-      return { ok: true, scanned: scannedCount };
+      return { ok: true, scanned: scannedCount, newIngested: ingestedCount, errors };
     } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      void reportSearchRun({
+        run: {
+          runType: 'scan',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          errors: [msg],
+          responsePayload: { ok: false, error: msg },
+        },
+        getConfig,
+      });
       await setScanState({
         inProgress: false,
         type: 'scan',
-        statusMessage: `Scan error: ${err?.message ?? err}`,
-        errors: [err?.message ?? String(err)],
+        statusMessage: `Scan error: ${msg}`,
+        errors: [msg],
         completedAt: Date.now(),
       });
-      return { ok: false, error: err?.message ?? String(err) };
+      return { ok: false, error: msg };
     }
   };
 
-  const executeSearchBoardsNow = async () => {
+  const executeSearchBoardsNow = async (triggerSource: 'manual' | 'shortcut' = 'manual') => {
+    const startedAt = Date.now();
     try {
       const prep = await prepareOperation('search', 'Searching job boards...');
       if (!prep.ok) return prep;
@@ -666,12 +746,33 @@ export default defineBackground(() => {
         },
         sendJobs: sendJobsWithOfflineFallback,
       });
+
+      void reportSearchRun({
+        run: {
+          runType: 'search',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          termsSearched: result.termsSearched,
+          boardsSearched: result.boardsSearched,
+          totalFound: result.totalFound,
+          afterLocationFilter: result.afterLocationFilter,
+          afterNormalize: result.afterNormalize,
+          afterExtensionDedup: result.afterExtensionDedup,
+          serverIngested: result.newIngested,
+          serverDeduped: result.serverDeduped,
+          errors: result.errors,
+          sampleDropped: result.sampleDropped,
+          responsePayload: result,
+        },
+        getConfig,
+      });
+
       await setScanState({
         inProgress: false,
         type: 'search',
         currentTerm: undefined,
         statusMessage: result.ok
-          ? `✓ Search complete: ${result.newIngested ?? 0} new job(s) ingested (${result.totalFound ?? 0} found)`
+          ? `✓ Search complete: ${result.newIngested ?? 0} new job(s) ingested (${result.totalFound ?? 0} found${result.serverDeduped ? `, ${result.serverDeduped} already in DB` : ''})`
           : `Search failed: ${result.errors?.[0] || 'No jobs found'}`,
         totalFound: result.totalFound,
         newIngested: result.newIngested,
@@ -681,14 +782,201 @@ export default defineBackground(() => {
       });
       return result;
     } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      void reportSearchRun({
+        run: {
+          runType: 'search',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          errors: [msg],
+          responsePayload: { ok: false, error: msg },
+        },
+        getConfig,
+      });
       await setScanState({
         inProgress: false,
         type: 'search',
-        statusMessage: `Search error: ${err?.message ?? err}`,
-        errors: [err?.message ?? String(err)],
+        statusMessage: `Search error: ${msg}`,
+        errors: [msg],
         completedAt: Date.now(),
       });
-      return { ok: false, error: err?.message ?? String(err) };
+      return { ok: false, error: msg };
+    }
+  };
+
+  const executeDiscoverNow = async (triggerSource: 'manual' | 'shortcut' = 'manual') => {
+    const startedAt = Date.now();
+    try {
+      const prep = await prepareOperation(
+        'discover',
+        'Finding jobs across job boards & portals...'
+      );
+      if (!prep.ok) return prep;
+
+      const latestConfig = await getConfig();
+      const positiveTerms = latestConfig?.titleFilter?.positive || [];
+      const hasSearchTerms = Array.isArray(positiveTerms) && positiveTerms.length > 0;
+      const skippedSearchReason = hasSearchTerms
+        ? null
+        : 'No target role keywords configured — skipped job board search';
+
+      let scanSummary: any = null;
+
+      const searchPromise = hasSearchTerms
+        ? runSearchPipeline({
+            getConfig,
+            onProgress: async (p) => {
+              await setScanState({
+                inProgress: true,
+                type: 'discover',
+                currentTerm: p.currentTerm,
+                statusMessage: `Finding jobs: "${p.currentTerm}" (${p.termIndex + 1}/${p.totalTerms}) + scanning portals...`,
+                totalFound: p.foundSoFar,
+              });
+            },
+            sendJobs: sendJobsWithOfflineFallback,
+          })
+        : Promise.resolve(null);
+
+      const scanPromise = runScanPipeline({
+        getConfig,
+        sendJobs: sendJobsWithOfflineFallback,
+        onSummary: (summary: any) => {
+          scanSummary = summary;
+        },
+      });
+
+      const [searchSettled, scanSettled] = await Promise.allSettled([searchPromise, scanPromise]);
+
+      const searchResult: any = searchSettled.status === 'fulfilled' ? searchSettled.value : null;
+      const searchError =
+        searchSettled.status === 'rejected'
+          ? (searchSettled.reason?.message ?? String(searchSettled.reason))
+          : null;
+
+      const scanJobs = scanSettled.status === 'fulfilled' ? scanSettled.value : [];
+      const scanError =
+        scanSettled.status === 'rejected'
+          ? (scanSettled.reason?.message ?? String(scanSettled.reason))
+          : null;
+
+      const boardIngested = searchResult?.newIngested ?? 0;
+      const portalScannedCount = Array.isArray(scanJobs) ? scanJobs.length : 0;
+      const portalIngested = scanSummary?.serverIngested ?? portalScannedCount;
+      const totalIngested = boardIngested + portalIngested;
+
+      const totalFound =
+        (searchResult?.totalFound ?? 0) + (scanSummary?.totalFetched ?? portalScannedCount);
+      const afterLocationFilter =
+        (searchResult?.afterLocationFilter ?? 0) +
+        (scanSummary?.passedFilters ?? portalScannedCount);
+      const afterNormalize =
+        (searchResult?.afterNormalize ?? 0) + (scanSummary?.afterLiveness ?? portalScannedCount);
+      const afterExtensionDedup =
+        (searchResult?.afterExtensionDedup ?? 0) +
+        (scanSummary?.dedupedCount ?? portalScannedCount);
+      const serverDeduped = (searchResult?.serverDeduped ?? 0) + (scanSummary?.serverDeduped ?? 0);
+
+      const combinedErrors: string[] = [
+        ...(skippedSearchReason ? [skippedSearchReason] : []),
+        ...(searchError ? [`Board search: ${searchError}`] : []),
+        ...(Array.isArray(searchResult?.errors) ? searchResult.errors : []),
+        ...(scanError ? [`Portal scan: ${scanError}`] : []),
+        ...(Array.isArray(scanSummary?.errors) ? scanSummary.errors : []),
+      ];
+
+      const boardsSearched = searchResult?.boardsSearched ?? [];
+      const portalsSearched = scanSummary?.portalsScanned ?? [];
+
+      void reportSearchRun({
+        run: {
+          runType: 'discover',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          termsSearched: searchResult?.termsSearched ?? [],
+          boardsSearched,
+          portalsSearched,
+          totalFound,
+          afterLocationFilter,
+          afterNormalize,
+          afterExtensionDedup,
+          serverIngested: totalIngested,
+          serverDeduped,
+          errors: combinedErrors,
+          sampleDropped: searchResult?.sampleDropped ?? [],
+          responsePayload: {
+            skippedSearchReason,
+            search: searchResult ?? (searchError ? { ok: false, error: searchError } : null),
+            scan:
+              scanSummary ??
+              (scanError ? { ok: false, error: scanError } : { scanned: portalScannedCount }),
+          },
+        },
+        getConfig,
+      });
+
+      const boardAttempted = hasSearchTerms;
+      const boardFailed =
+        boardAttempted && (Boolean(searchError) || Boolean(searchResult && !searchResult.ok));
+      const portalAttempted = portalsSearched.length > 0 || Boolean(scanError);
+      const portalFailed =
+        Boolean(scanError) ||
+        (portalsSearched.length > 0 &&
+          (scanSummary?.errors?.length ?? 0) >= portalsSearched.length &&
+          portalScannedCount === 0);
+      const bothFailed =
+        (boardAttempted || portalAttempted) &&
+        (!boardAttempted || boardFailed) &&
+        (!portalAttempted || portalFailed) &&
+        totalIngested === 0;
+
+      const statusMessage = bothFailed
+        ? `Find jobs failed: ${combinedErrors[0] || 'No jobs found'}`
+        : `✓ Found ${totalIngested} new job(s) (${boardIngested} boards, ${portalIngested} portals)${skippedSearchReason ? ' — add keywords in Settings for boards' : ''}`;
+
+      await setScanState({
+        inProgress: false,
+        type: 'discover',
+        currentTerm: undefined,
+        statusMessage,
+        totalFound,
+        newIngested: totalIngested,
+        droppedDedup: searchResult?.droppedDedup ?? 0,
+        errors: combinedErrors,
+        completedAt: Date.now(),
+      });
+
+      return {
+        ok: !bothFailed,
+        newIngested: totalIngested,
+        totalFound,
+        serverDeduped,
+        boardIngested,
+        portalIngested,
+        boardsSearched,
+        portalsSearched,
+        errors: combinedErrors,
+      };
+    } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      void reportSearchRun({
+        run: {
+          runType: 'discover',
+          triggerSource,
+          durationMs: Date.now() - startedAt,
+          errors: [msg],
+          responsePayload: { ok: false, error: msg },
+        },
+        getConfig,
+      });
+      await setScanState({
+        inProgress: false,
+        type: 'discover',
+        statusMessage: `Find jobs error: ${msg}`,
+        errors: [msg],
+        completedAt: Date.now(),
+      });
+      return { ok: false, error: msg };
     }
   };
 
@@ -1105,8 +1393,9 @@ export default defineBackground(() => {
     }
   };
 
-  onMessage('popup:scanNow', async () => executeScanNow());
-  onMessage('popup:searchBoardsNow', async () => executeSearchBoardsNow());
+  onMessage('popup:discoverNow', async () => executeDiscoverNow('manual'));
+  onMessage('popup:scanNow', async () => executeScanNow('manual'));
+  onMessage('popup:searchBoardsNow', async () => executeSearchBoardsNow('manual'));
   onMessage('popup:captureActiveTab', async ({ data }) => executeCaptureActiveTab(data?.tabId));
 
   onMessage('content:jobsDiscovered', async ({ data }) => {

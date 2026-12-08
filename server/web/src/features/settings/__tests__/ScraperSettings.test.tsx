@@ -184,4 +184,33 @@ describe('ScraperSettingsTab', () => {
     expect(negChip).toHaveClass('badge');
     expect(negChip).toHaveClass('badge-red');
   });
+
+  it('toggles quick-preset location chips into Allowed Locations', () => {
+    const onChange = vi.fn();
+    render(
+      <ScraperSettingsTab
+        config={{
+          ...sampleConfig,
+          locationFilter: { allow: ['remote'], block: [] },
+        }}
+        onChange={onChange}
+        onSave={vi.fn()}
+        saving={false}
+        onExtractFromResume={vi.fn()}
+        extractingResume={false}
+      />
+    );
+
+    const indiaBtn = screen.getByRole('button', { name: 'india' });
+    expect(indiaBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(indiaBtn);
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locationFilter: expect.objectContaining({
+          allow: ['remote', 'india'],
+        }),
+      })
+    );
+  });
 });

@@ -51,8 +51,11 @@ export default defineContentScript({
     } catch {}
 
     const forwardCommand = async (
-      action: 'popup:searchBoardsNow' | 'popup:scanNow',
-      responseType: 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE' | 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE'
+      action: 'popup:discoverNow' | 'popup:searchBoardsNow' | 'popup:scanNow',
+      responseType:
+        | 'JOBFOUNDRY_DISCOVER_RESPONSE'
+        | 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE'
+        | 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE'
     ) => {
       try {
         const result = await sendMessage(action, undefined);
@@ -68,7 +71,9 @@ export default defineContentScript({
     const handleMessage = async (data: any) => {
       if (!data || typeof data !== 'object') return;
 
-      if (data.type === 'JOBFOUNDRY_SEARCH_BOARDS_REQUEST') {
+      if (data.type === 'JOBFOUNDRY_DISCOVER_REQUEST') {
+        await forwardCommand('popup:discoverNow', 'JOBFOUNDRY_DISCOVER_RESPONSE');
+      } else if (data.type === 'JOBFOUNDRY_SEARCH_BOARDS_REQUEST') {
         await forwardCommand('popup:searchBoardsNow', 'JOBFOUNDRY_SEARCH_BOARDS_RESPONSE');
       } else if (data.type === 'JOBFOUNDRY_SCAN_PORTALS_REQUEST') {
         await forwardCommand('popup:scanNow', 'JOBFOUNDRY_SCAN_PORTALS_RESPONSE');

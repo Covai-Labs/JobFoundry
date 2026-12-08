@@ -96,6 +96,17 @@ describe('useExtensionBridge', () => {
     const { result } = renderHook(() => useExtensionBridge(onRefresh));
 
     act(() => {
+      result.current.triggerDiscoverJobs();
+    });
+
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'JOBFOUNDRY_DISCOVER_REQUEST' }),
+      window.location.origin
+    );
+    expect(result.current.scanState?.inProgress).toBe(true);
+    expect(result.current.scanState?.type).toBe('discover');
+
+    act(() => {
       result.current.triggerSearchBoards();
     });
 

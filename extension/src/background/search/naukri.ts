@@ -205,7 +205,6 @@ export const naukriSearchProvider: AggregatorSearchProvider = {
             seenUrls.add(job.url);
             collected.push(job);
           }
-          if (collected.length >= resultsWanted) break;
         }
 
         if (collected.length >= resultsWanted) break;

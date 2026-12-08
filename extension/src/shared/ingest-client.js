@@ -149,3 +149,41 @@ export async function sendJobs({
     }
   }
 }
+
+/**
+ * Best-effort report of a search run funnel & dropped-job sample to the server
+ * for display on `/tracker/pipeline`. Never throws on non-auth/network errors.
+ */
+export async function reportSearchRun({
+  run,
+  serverUrl,
+  apiKey,
+  getConfig = readConfig,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 8000,
+}) {
+  try {
+    const config = serverUrl && apiKey ? { serverUrl, apiKey } : await getConfig();
+    const effectiveServerUrl = serverUrl ?? config.serverUrl;
+    const effectiveApiKey = apiKey ?? config.apiKey;
+    if (!effectiveServerUrl || !effectiveApiKey) return { ok: false };
+
+    const url = `${String(effectiveServerUrl).replace(/\/+$/, '')}/api/v1/extension/search-runs`;
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${effectiveApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(run),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      console.warn(`[ingest-client] Failed to report search run: HTTP ${res.status}`);
+    }
+    return { ok: res.ok };
+  } catch (err) {
+    console.warn(`[ingest-client] Failed to report search run: ${err?.message ?? err}`);
+    return { ok: false };
+  }
+}

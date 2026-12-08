@@ -75,7 +75,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   maxPostingAgeDays: 30,
   locationFilter: {
-    allow: ['remote', 'worldwide', 'anywhere'],
+    allow: [],
     block: [],
   },
   portals: {

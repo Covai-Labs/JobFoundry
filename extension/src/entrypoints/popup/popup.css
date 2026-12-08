@@ -11,6 +11,7 @@
   --green-bg: rgba(16, 185, 129, 0.15);
   --red: #ef4444;
   --red-bg: rgba(239, 68, 68, 0.15);
+  --amber: #f59e0b;
   --radius-sm: 6px;
   --radius-md: 10px;
 }
@@ -23,6 +24,9 @@
     --fg: #111827;
     --muted: #6b7280;
     --accent: #4f46e5;
+    --green: #047857;
+    --red: #b91c1c;
+    --amber: #b45309;
   }
 }
 
@@ -246,6 +250,69 @@ img.brand-icon,
 
 .btn-secondary:hover {
   border-color: var(--accent);
+}
+
+.split-action {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.split-main {
+  flex: 1;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split-toggle {
+  flex: 0 0 auto;
+  padding: 0.55rem 0.6rem;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.split-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.25rem;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.split-menu[hidden] {
+  display: none;
+}
+
+.split-menu-item {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.split-menu-item:hover:not(:disabled) {
+  background: var(--accent-soft, rgba(99, 102, 241, 0.15));
+}
+
+.split-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .toggles-list {

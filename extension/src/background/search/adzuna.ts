@@ -101,8 +101,6 @@ export const adzunaSearchProvider: AdzunaSearchProvider = {
             postedAt,
             source: 'adzuna',
           });
-
-          if (jobs.length >= resultsWanted) break;
         }
 
         if (results.length < resultsPerPage) {
