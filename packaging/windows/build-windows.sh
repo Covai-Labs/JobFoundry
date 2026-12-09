@@ -351,9 +351,18 @@ mkdir -p "$PAYLOAD/assets"
 # ------------------------------------------------------------------------------
 echo "[windows] rendering AppxManifest.xml..."
 MSIX_PUBLISHER="${MSIX_PUBLISHER:-CN=1E7290E4-46DB-4741-97C5-CABD2CB1A9E1}"
-sed -e "s|__PUBLISHER__|${MSIX_PUBLISHER}|" \
-    -e "s|__VERSION__|${APP_VERSION}|" \
-    "$SCRIPT_DIR/appxmanifest.xml" > "$PAYLOAD/AppxManifest.xml"
+MSIX_PUBLISHER="$MSIX_PUBLISHER" APP_VERSION="$APP_VERSION" python3 -c "
+import os
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+src = Path('$SCRIPT_DIR/appxmanifest.xml').read_text(encoding='utf-8')
+rendered = (
+    src.replace('__PUBLISHER__', escape(os.environ['MSIX_PUBLISHER'], {'\"': '&quot;'}))
+       .replace('__VERSION__', escape(os.environ['APP_VERSION'], {'\"': '&quot;'}))
+)
+Path('$PAYLOAD/AppxManifest.xml').write_text(rendered, encoding='utf-8')
+"
 echo "-- AppxManifest identity --"
 sed -n 's/.*<Identity /<Identity /p' "$PAYLOAD/AppxManifest.xml"
 

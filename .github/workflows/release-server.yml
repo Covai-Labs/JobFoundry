@@ -171,6 +171,9 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:MSIX_SIGNING_PFX))
             $sec = ConvertTo-SecureString $env:MSIX_SIGNING_PFX_PASSWORD -Force -AsPlainText
             $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $sec
+            if ($cert.Subject -ne $publisher) {
+              throw "MSIX_SIGNING_PFX subject '$($cert.Subject)' does not match AppxManifest publisher '$publisher'"
+            }
             $pfxPassword = $env:MSIX_SIGNING_PFX_PASSWORD
             Write-Host "[jobfoundry] signed with persistent certificate: $($cert.Subject)"
           } else {
