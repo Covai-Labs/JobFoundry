@@ -11,7 +11,7 @@ import { resolvePath } from '../../utils/paths.js';
 >
   <h1>JobFoundry Documentation</h1>
   <p class="lead-text">
-    JobFoundry is a local-first, privacy-respecting pipeline designed to capture jobs across 100+ platforms, collapse cross-posted duplicates, score match fit with local AI, and generate truthful tailored resumes.
+    JobFoundry is a local-first, privacy-respecting pipeline designed to capture jobs across 42+ platforms, collapse cross-posted duplicates, score match fit with local AI, and generate truthful tailored resumes.
   </p>
 
   <div class="doc-callout">
@@ -20,7 +20,7 @@ import { resolvePath } from '../../utils/paths.js';
       <span>Architectural Invariant</span>
     </div>
     <p>
-      The JobFoundry server <strong>never</strong> reaches out to job boards. All capture happens inside your browser extension through your existing authenticated session — bypassing Cloudflare and bot walls naturally.
+      The JobFoundry server <strong>never</strong> reaches out to job boards. All capture happens inside your browser extension through your existing authenticated session, bypassing Cloudflare and bot walls naturally.
     </p>
   </div>
 
@@ -94,7 +94,7 @@ import { resolvePath } from '../../utils/paths.js';
       </div>
       <h3 class="card-heading">Supported Providers</h3>
       <p class="card-desc">
-        Explore 100+ ATS and job board adapters — Workday, Greenhouse, Lever, Ashby, LinkedIn, Indeed and a long tail of regional and remote boards — captured from your own browser session.
+        Explore 42+ ATS and job board adapters (Workday, Greenhouse, Lever, Ashby, LinkedIn, Indeed, plus regional and remote boards) captured from your own browser session.
       </p>
       <span class="card-cta">Browse Directory →</span>
     </a>
@@ -131,23 +131,6 @@ import { resolvePath } from '../../utils/paths.js';
       <span class="card-cta">Join Community →</span>
     </a>
 
-    <a href={resolvePath('/docs/manifesto/')} class="doc-card">
-      <div class="card-header-row">
-        <span class="card-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-          </svg>
-        </span>
-        <span class="card-num">07</span>
-      </div>
-      <h3 class="card-heading">Manifesto</h3>
-      <p class="card-desc">
-        Built in a real job search: browser-first, local-first, truthful, and usable by anyone who can browse the web.
-      </p>
-      <span class="card-cta">Read Manifesto →</span>
-    </a>
-
     <a href={resolvePath('/docs/support/')} class="doc-card">
       <div class="card-header-row">
         <span class="card-icon">
@@ -157,7 +140,7 @@ import { resolvePath } from '../../utils/paths.js';
             <line x1="12" y1="17" x2="12.01" y2="17"></line>
           </svg>
         </span>
-        <span class="card-num">08</span>
+        <span class="card-num">07</span>
       </div>
       <h3 class="card-heading">Support</h3>
       <p class="card-desc">

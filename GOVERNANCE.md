@@ -8,10 +8,9 @@ run today and how that will evolve as the community grows.
 JobFoundry is led by its founding maintainer
 ([deadrat-in](https://github.com/deadrat-in)), who has final say on
 architecture, releases, and moderation. This is a practical choice for a
-pre-launch codebase under active construction — not a power statement. The
-maintainer's job is to keep the [Manifesto](MANIFESTO.md) honest, the
-[architectural invariant](ARCHITECTURE.md) intact, and the review queue
-moving.
+pre-launch codebase under active construction, not a power statement. The
+maintainer's job is to keep the [architectural invariant](ARCHITECTURE.md)
+intact and the review queue moving.
 
 ## Decision-making
 

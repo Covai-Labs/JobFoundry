@@ -13,10 +13,13 @@ interface Props {
 }
 
 const {
-  title = 'JobFoundry — Local-First AI Job Search & Resume Tailoring Pipeline',
-  description = 'Open-source local-first pipeline for multi-board job search, SimHash deduplication, AI fit scoring, and ATS resume tailoring.',
+  title = 'JobFoundry: Search 42+ Job Boards & Tailor Honest Resumes',
+  description = 'Open-source, local-first pipeline for multi-board job search, SimHash deduplication, AI fit scoring, and truthful ATS resume tailoring.',
   currentPath = '/',
 } = Astro.props;
+
+const ogImageUrl = `https://jobfoundry.covai.org${resolvePath('/images/og-image.png')}`;
+const canonicalUrl = `https://jobfoundry.covai.org${currentPath}`;
 ---
 
 <!doctype html>
@@ -32,7 +35,15 @@ const {
     <link rel="icon" type="image/png" sizes="16x16" href={resolvePath('/icons/favicon-16x16.png')} />
     <link rel="apple-touch-icon" sizes="180x180" href={resolvePath('/icons/apple-touch-icon.png')} />
     <link rel="manifest" href={resolvePath('/icons/site.webmanifest')} />
-    <meta property="og:image" content={resolvePath('/icons/logo.png')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
     <meta name="google-site-verification" content="SCGLHsx5ozVebW4zQDfCN1uApU51Qt1zvMkef0p026U" />
     <script defer src="https://www.covai.org/analytics.js"></script>
 
