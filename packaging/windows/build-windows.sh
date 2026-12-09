@@ -347,10 +347,11 @@ mkdir -p "$PAYLOAD/assets"
   -out "$PAYLOAD/assets")
 
 # ------------------------------------------------------------------------------
-# 10. Render the AppxManifest.xml (publisher matches the self-signed cert)
+# 10. Render the AppxManifest.xml (publisher matches Partner Center / signing cert)
 # ------------------------------------------------------------------------------
 echo "[windows] rendering AppxManifest.xml..."
-sed -e "s|__PUBLISHER__|CN=JobFoundry|" \
+MSIX_PUBLISHER="${MSIX_PUBLISHER:-CN=1E7290E4-46DB-4741-97C5-CABD2CB1A9E1}"
+sed -e "s|__PUBLISHER__|${MSIX_PUBLISHER}|" \
     -e "s|__VERSION__|${APP_VERSION}|" \
     "$SCRIPT_DIR/appxmanifest.xml" > "$PAYLOAD/AppxManifest.xml"
 echo "-- AppxManifest identity --"
