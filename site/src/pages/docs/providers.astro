@@ -6,16 +6,16 @@ import { resolvePath } from '../../utils/paths.js';
 
 <DocsLayout
   title="Supported Providers"
-  description="Capture jobs from 100+ ATS platforms and job boards inside your own logged-in browser session — no server-side scraping, no proxies."
+  description="Capture jobs from 42+ ATS platforms and job boards inside your own logged-in browser session, with no server-side scraping or proxies."
   currentPath={resolvePath('/docs/providers/')}
   category="Ecosystem"
 >
   <h1>Where JobFoundry Captures Jobs</h1>
   <p>
-    The extension's first job is to <strong>read the posting you are already looking at, in the browser you are already logged into</strong>. Capture is a request from your own session — not from a datacenter IP and not through a scraping proxy. That is why a board that blocks anonymous crawlers still works when you are signed in.
+    The extension's first job is to <strong>read the posting you are already looking at, in the browser you are already logged into</strong>. Capture is a request from your own session, not from a datacenter IP and not through a scraping proxy. That is why a board that blocks anonymous crawlers still works when you are signed in.
   </p>
   <p>
-    The extension ships with <strong>100+ adapters</strong>: the ATS platforms most employers actually run on, the large aggregators, and a long tail of regional and remote-first boards. Separately, the bundled employer registry indexes <strong>43,000+ company career pages</strong>, so a scan can target one specific employer instead of a whole board.
+    The extension ships with <strong>42+ adapters</strong>: the ATS platforms most employers actually run on, the large aggregators, and a long tail of regional and remote-first boards. Separately, the bundled employer registry indexes <strong>43,000+ company career pages</strong>, so a scan can target one specific employer instead of a whole board.
   </p>
 
   <div class="doc-callout">
@@ -24,7 +24,7 @@ import { resolvePath } from '../../utils/paths.js';
       <span>A sample, not the full list</span>
     </div>
     <p>
-      The table below is a representative sample of well-known platforms. The full registry is much larger and changes with every sync — run <code>npm run gen:provider-index</code> in the extension workspace to see every adapter that ships. Don't see the board you use? <a href={resolvePath('/feedback/')}>Ask for it</a> and include a sample posting URL.
+      The table below is a representative sample of well-known platforms. The full registry is much larger and changes with every sync; run <code>npm run gen:provider-index</code> in the extension workspace to see every adapter that ships. Don't see the board you use? <a href={resolvePath('/feedback/')}>Ask for it</a> and include a sample posting URL.
     </p>
   </div>
 
@@ -41,19 +41,19 @@ import { resolvePath } from '../../utils/paths.js';
   </p>
   <ul>
     <li>
-      <strong>Background adapters</strong> — one module per platform in
+      <strong>Background adapters</strong>: one module per platform in
       <code>extension/src/background/vendored/providers/</code>. Each exports a
       standard <code>detect()</code> / <code>fetch()</code> contract and reads
       public ATS JSON endpoints, JSON-LD, feeds, or markup. Zero LLM calls.
     </li>
     <li>
-      <strong>Session extractors</strong> — for boards that only render results
+      <strong>Session extractors</strong>: for boards that only render results
       to a logged-in user (LinkedIn, Indeed, Glassdoor, Naukri), readers live in
       <code>extension/src/content/extractors/</code> and run in the page you
       already have open.
     </li>
     <li>
-      <strong>Generic fallback</strong> — if an unrecognized site publishes
+      <strong>Generic fallback</strong>: if an unrecognized site publishes
       standard <code>schema.org/JobPosting</code> JSON-LD, it still gets captured.
     </li>
   </ul>
@@ -68,7 +68,7 @@ export default {
     (an explicit <code>provider:</code> id wins, otherwise the first matching
     <code>detect()</code>), fetches listings inside your session, then runs
     liveness checks, normalization, and dedup before shipping the survivors to
-    your local ingest API. The server never reaches out to a job board — when it
+    your local ingest API. The server never reaches out to a job board; when it
     needs page content it enqueues a task the extension leases.
   </p>
 

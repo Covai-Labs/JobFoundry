@@ -2,9 +2,9 @@
 
 # JobFoundry
 
-**Your private, free AI job search copilot.**
+**Search job boards. See which roles fit you best. Tailor honest resumes.**
 
-Capture jobs from 100+ boards as you browse. Get instant fit scores. Generate truthful, tailored resumes. Track everything. 100% on your machine.
+JobFoundry searches major job boards and captures listings across 42+ ATS platforms and boards as you browse, removes duplicates, scores each role 0–100 against your resume, and generates truthful tailored PDFs. Track everything, 100% on your machine.
 
 [![Website](https://img.shields.io/badge/Website-jobfoundry.covai.org-blueviolet)](https://jobfoundry.covai.org/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -24,10 +24,10 @@ Capture jobs from 100+ boards as you browse. Get instant fit scores. Generate tr
 
 <p align="center">
   <a href="https://youtu.be/tcZ-kSHtYfo">
-    <img src="https://img.youtube.com/vi/tcZ-kSHtYfo/maxresdefault.jpg" alt="JobFoundry Demo Video" width="720" />
+    <img src="site/public/images/jobfoundry-demo.gif" alt="JobFoundry Overview: Extension, Job Feed, Fit Scoring, Pipeline Funnel, and Local AI" width="800" />
   </a>
   <br />
-  <em>🎬 <a href="https://youtu.be/tcZ-kSHtYfo">Watch the JobFoundry demo on YouTube</a></em>
+  <em>🎬 <a href="https://youtu.be/tcZ-kSHtYfo">Click to watch the 3-minute installation &amp; configuration walkthrough on YouTube</a></em>
 </p>
 
 ---
@@ -51,23 +51,23 @@ I took a pause to polish this and open-source it under AGPL-3.0. If the tool tha
 ## How It Works
 
 ```
-Browse normally  →  Extension captures  →  Dedup + Score  →  Tailor + Track
-  (your browser)     (your session,         (local AI,        (truthful resume,
-                      zero cost)             fit 0–100)        Kanban board)
+Search or browse  →  Extension captures  →  Dedup + Score  →  Tailor + Track
+  (42+ boards)        (your session,         (local AI,        (truthful resume,
+                       zero cost)             fit 0–100)        Kanban + MCP)
 ```
 
-1. **Run the app.** One command, your browser is ready.
-2. **Install the extension.** Browse any job site like you always do, and listings flow into your dashboard automatically.
-3. **Review fit scores.** Generate tailored PDF + ATS-ready resumes for the jobs worth your time.
-4. **Apply yourself.** Track everything in one place.
+1. **Run the app.** One command, your local dashboard is ready.
+2. **Search & capture.** Run multi-board searches or browse job sites normally; listings flow into your dashboard automatically.
+3. **Review fit scores.** See 0–100 match scores with strengths and skill gaps, then generate tailored PDF + ATS-ready resumes for the roles worth your time.
+4. **Apply & track.** Manage every stage on your Kanban board, or query your pipeline from Claude Desktop / Cursor via MCP.
 
 ---
 
 ## Features
 
-### 🔍 Capture From Where You Already Browse
+### 🔎 Multi-Board Search & Browser Capture
 
-Browse LinkedIn, Indeed, Greenhouse, Lever, Workday, Ashby and 100+ other boards. The extension captures listings silently as you go. No copy-pasting, and no server scraping: requests come from your own logged-in browser session, so boards that only render to a signed-in user still work.
+Search major job boards at once, or browse LinkedIn, Indeed, Greenhouse, Lever, Workday, Ashby, and 42+ supported boards and ATS platforms while the extension captures listings silently. No copy-pasting, and no server scraping: requests run from your own logged-in browser session, so boards that require sign-in still work.
 
 ### 🧹 Automatic Dedup
 
@@ -75,15 +75,19 @@ The same job cross-posted on 5 boards? You see it once. Duplicate detection runs
 
 ### 🎯 AI Fit Scoring
 
-Every captured job gets a 0–100 fit score with strengths and gap analysis. Works with OpenRouter, OpenAI, Anthropic, or **free local models via Ollama**: your choice, your keys, on your machine.
+Every job gets a 0–100 fit score with strengths and gap analysis. Works with **free local models via Ollama**, OpenRouter, OpenAI, or Anthropic: your choice, your keys, on your machine.
 
 ### 📄 Truthful Resume Tailoring
 
 Your genuine experience, re-ranked and rephrased to match each job. Never invented employers, skills, or metrics. Outputs a polished PDF (via `jsonresume-theme-folio`) and an ATS-optimized plaintext version.
 
-### 📋 Kanban Tracking
+### 🔌 Built-In MCP Server (Claude Desktop, Cursor & AI Tools)
 
-Track every application from Discovered → Applied → Interview → Offer. Each job gets paired artifacts (tailored resume + score) so you can see exactly what you sent.
+Connect Claude Desktop, Cursor, or any MCP-compatible assistant directly to your local JobFoundry instance to query saved jobs, filter top fit scores, inspect skill gaps, and manage Kanban stages. See the **[MCP Setup Guide](docs/mcp.md)**.
+
+### 📋 Kanban Tracking & Pipeline Analytics
+
+Track every application from Discovered → Applied → Interview → Offer with conversion analytics. Each job keeps its paired artifacts (tailored resume + score) so you can see exactly what you sent.
 
 ### 🔒 100% Private, 100% Free
 
@@ -101,7 +105,7 @@ Everything runs on your machine. SQLite storage. Zero telemetry. Zero tracking. 
 | **Niche & Remote**   | Wellfound, We Work Remotely, RemoteOK, Remotive, Hacker News  |
 | **Regional & Feeds** | Regional job boards, RSS feeds, and aggregators               |
 
-100+ board and ATS adapters ship with the extension. [Browse a sample](https://jobfoundry.covai.org/docs/providers/) or see the full registry with `npm run gen:provider-index` in the extension workspace. Missing a board? [Request it](https://github.com/Covai-Labs/JobFoundry/issues/new?template=provider_request.yml) or [add one yourself](extension/src/background/vendored/providers/ADDING_A_PROVIDER.md) (most adapters are under 100 lines).
+42+ board and ATS adapters ship with the extension. [Browse a sample](https://jobfoundry.covai.org/docs/providers/) or see the full registry with `npm run gen:provider-index` in the extension workspace. Missing a board? [Request it](https://github.com/Covai-Labs/JobFoundry/issues/new?template=provider_request.yml) or [add one yourself](extension/src/background/vendored/providers/ADDING_A_PROVIDER.md) (most adapters are under 100 lines).
 
 ---
 
@@ -146,15 +150,10 @@ On x86_64 Linux with glibc 2.39+ (e.g. Ubuntu 24.04+, Fedora 40+, Arch), downloa
 
 ---
 
-### Self-Hosted Panels
+### Self-Hosted Panels & MCP
 
-Coolify, CapRover, and Dokploy templates are in the **[Self-Hosting Guide](docs/self-hosting.md)**.
-
----
-
-## Use with AI Assistants (MCP)
-
-JobFoundry includes a Model Context Protocol server to query your saved jobs, fit scores, and Kanban stages from Claude Desktop, Cursor, or any MCP-compatible tool. See [docs/mcp.md](docs/mcp.md).
+- Coolify, CapRover, and Dokploy templates are in the **[Self-Hosting Guide](docs/self-hosting.md)**.
+- Connect Claude Desktop, Cursor, or any MCP client via the **[MCP Server Guide](docs/mcp.md)**.
 
 ---
 
@@ -162,7 +161,7 @@ JobFoundry includes a Model Context Protocol server to query your saved jobs, fi
 
 Contributions welcome, especially new job board adapters (most are under 100 lines). Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [provider guide](extension/src/background/vendored/providers/ADDING_A_PROVIDER.md).
 
-How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md) · [MANIFESTO.md](MANIFESTO.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
+How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT.md](DEVELOPMENT.md)
 
 ---
 
@@ -186,7 +185,7 @@ See [LICENSE](LICENSE) for the full AGPL-3.0 license text and [FOSS-EXCEPTION.md
 
 ## Acknowledgements
 
-- Browser ATS provider adapters adapted from the MIT-licensed [career-ops](https://github.com/career-ops) provider collection. Original MIT headers are preserved in every ported file; see `extension/scripts/ports/README.md` for details.
+- Browser ATS provider adapters and parsers vendored from the MIT-licensed [career-ops](https://github.com/career-ops-hq/career-ops) project. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `extension/scripts/ports/README.md` for license details and browser port notes.
 - Job search aggregator adapters adapted from the MIT-licensed [JobSpy](https://github.com/speedyapply/JobSpy) project by Cullen Watson and contributors.
 - PDF resume output powered by [JSON Resume](https://jsonresume.org/) and [`jsonresume-theme-folio`](https://github.com/cwonrails/jsonresume-theme-folio).
 - Thanks to everyone who filed issues, tested providers, and shared feedback during the beta.

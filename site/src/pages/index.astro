@@ -6,8 +6,8 @@ import { resolvePath } from '../utils/paths.js';
 ---
 
 <MarketingLayout
-  title="JobFoundry — Your Private, Free AI Job Search Copilot"
-  description="Capture jobs from 100+ boards as you browse. Get instant fit scores. Generate truthful, tailored resumes. 100% on your machine — no subscriptions, no cloud, no hallucinations."
+  title="JobFoundry: Search 42+ Job Boards & Tailor Honest Resumes"
+  description="Search across 42+ boards, capture listings as you browse, get instant 0–100 fit scores, and generate truthful tailored resumes. 100% on your machine."
   currentPath={resolvePath('/')}
 >
   <!-- Metro-Bento Hero Section -->
@@ -18,27 +18,35 @@ import { resolvePath } from '../utils/paths.js';
         <BentoTile colSpan={3} variant="accent" class="hero-main-tile">
           <div class="tile-content">
             <div class="tile-badge-row">
-              <span class="site-badge cyan">FREE & FREE FOREVER</span>
-              <span class="site-badge emerald">AGPL-3.0 FREE & FREE FOREVER</span>
+              <span class="site-badge cyan">FREE &amp; OPEN SOURCE</span>
+              <span class="site-badge emerald">AGPL-3.0 · LOCAL-FIRST</span>
             </div>
             <h1 class="hero-headline">
-              YOUR PRIVATE, FREE AI JOB SEARCH COPILOT
+              SEARCH JOB BOARDS. SEE WHICH ROLES FIT YOU BEST.
             </h1>
             <p class="hero-subtext">
-              Browse any job board like you always do — JobFoundry captures listings automatically, collapses duplicate cross-postings, scores your fit with local AI, and generates truthful tailored resumes. No subscriptions. No cloud. No hallucinated experience. Everything runs on your machine.
+              JobFoundry searches major job boards and captures listings across 42+ ATS platforms and boards as you browse, collapses duplicate cross-postings, scores each role 0–100 against your resume, and generates truthful tailored PDFs. No subscriptions. No hallucinated experience. Everything runs on your machine.
             </p>
           </div>
 
           <div class="hero-cta-group">
             <a href={resolvePath('/docs/getting-started/')} class="btn btn-primary">
-              Quickstart Guide →
+              Install JobFoundry →
             </a>
-            <a href={resolvePath('/docs/extension/')} class="btn btn-secondary">
-              Browser Extension (.ZIP)
+            <a href="https://youtu.be/tcZ-kSHtYfo" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+              Watch 3-min Walkthrough
             </a>
-            <a href={resolvePath('/docs/architecture/')} class="btn btn-ghost">
-              Pipeline Architecture
+            <a href="https://github.com/Covai-Labs/JobFoundry" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
+              ★ Star on GitHub
             </a>
+          </div>
+          <div class="store-links-row">
+            <span class="store-links-label">Browser Extension:</span>
+            <a href="https://chromewebstore.google.com/detail/jobfoundry/kacfnebbiekbofdkgfpgmdcncgohhonm" target="_blank" rel="noopener noreferrer">Chrome</a>
+            <span>·</span>
+            <a href="https://addons.mozilla.org/en-US/firefox/addon/jobfoundry/" target="_blank" rel="noopener noreferrer">Firefox</a>
+            <span>·</span>
+            <a href={resolvePath('/docs/extension/')}>Pairing Guide</a>
           </div>
         </BentoTile>
 
@@ -48,7 +56,7 @@ import { resolvePath } from '../utils/paths.js';
             <span class="site-badge amber">STRICT INVARIANT</span>
             <h3 class="tile-title">No Server Scraping. Ever.</h3>
             <p class="tile-desc">
-              JobFoundry’s server <strong>never</strong> reaches out to job boards. All capture happens in your browser extension — through your authenticated session, not a datacenter IP that gets blocked.
+              JobFoundry’s server <strong>never</strong> reaches out to job boards. All capture happens in your browser extension through your authenticated session, not a datacenter IP that gets blocked.
             </p>
           </div>
           <div class="tile-footer">
@@ -62,11 +70,11 @@ import { resolvePath } from '../utils/paths.js';
         <!-- Metric Tile: Provider coverage -->
         <BentoTile colSpan={1} class="metric-tile">
           <div>
-            <span class="site-badge cyan">CAPTURE</span>
-            <div class="metric-number">100+</div>
-            <h4 class="metric-title">Provider Adapters</h4>
+            <span class="site-badge cyan">SEARCH &amp; CAPTURE</span>
+            <div class="metric-number">42+</div>
+            <h4 class="metric-title">Boards &amp; ATS Adapters</h4>
             <p class="metric-desc">
-              Greenhouse, Workday, Lever, LinkedIn, Indeed, and a long tail of regional and remote boards — captured from your own logged-in browser session.
+              Greenhouse, Workday, Lever, LinkedIn, Indeed, and regional/remote boards, searched or captured from your own browser session.
             </p>
           </div>
           <a href={resolvePath('/docs/providers/')} class="tile-action-link">
@@ -111,7 +119,7 @@ import { resolvePath } from '../utils/paths.js';
             <div class="metric-number">PDF</div>
             <h4 class="metric-title">ATS Resume Export</h4>
             <p class="metric-desc">
-              Outputs a polished PDF resume and ATS-ready plaintext — your real experience, re-ranked and rephrased, never invented.
+              Outputs a polished PDF resume and ATS-ready plaintext: your real experience, re-ranked and rephrased, never invented.
             </p>
           </div>
           <a href={resolvePath('/docs/architecture/')} class="tile-action-link">
@@ -152,6 +160,63 @@ import { resolvePath } from '../utils/paths.js';
     </div>
   </section>
 
+  <!-- Product Screenshots Showcase -->
+  <section class="showcase-section">
+    <div class="site-container">
+      <div class="section-header">
+        <span class="site-badge emerald">INSIDE THE APP</span>
+        <h2 class="section-title">From Search to Tailored Resume</h2>
+        <p class="section-desc">
+          See your 0–100 fit score, matching skills, gaps, and tailored PDF export side by side, without sending your career history to a SaaS cloud.
+        </p>
+      </div>
+
+      <div class="showcase-hero-frame">
+        <img
+          src={resolvePath('/images/02-job-feed.png')}
+          alt="JobFoundry Job Feed showing 94% fit score, skill breakdown, and tailored PDF resume export"
+          loading="lazy"
+        />
+        <div class="showcase-caption">
+          <strong>Job Feed &amp; Fit Evaluation:</strong> Side-by-side 0–100 fit score, matching skills, gaps, and one-click PDF / ATS plaintext export.
+        </div>
+      </div>
+
+      <div class="showcase-grid">
+        <div class="showcase-card">
+          <img
+            src={resolvePath('/images/03-pipeline-analytics.png')}
+            alt="JobFoundry Pipeline Monitor and Application Conversion Funnel"
+            loading="lazy"
+          />
+          <div class="showcase-caption">
+            <strong>Pipeline &amp; Conversion Funnel:</strong> Track captured, scored, tailored, and applied roles at a glance.
+          </div>
+        </div>
+        <div class="showcase-card">
+          <img
+            src={resolvePath('/images/04-scrapers-filters.png')}
+            alt="JobFoundry Scrapers and Search Filters configuration"
+            loading="lazy"
+          />
+          <div class="showcase-caption">
+            <strong>Search Filters &amp; Scrapers:</strong> Target roles and negative keyword exclusions synced to your browser extension.
+          </div>
+        </div>
+        <div class="showcase-card">
+          <img
+            src={resolvePath('/images/05-ai-engine-models.png')}
+            alt="JobFoundry AI Engine settings supporting Ollama, OpenRouter, OpenAI, and Anthropic"
+            loading="lazy"
+          />
+          <div class="showcase-caption">
+            <strong>Your AI Engine:</strong> Use free local models via Ollama, or connect OpenRouter, OpenAI, or Anthropic with your own key.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Interactive 5-Stage Pipeline Section -->
   <section class="pipeline-section">
     <div class="site-container">
@@ -159,7 +224,7 @@ import { resolvePath } from '../utils/paths.js';
         <span class="site-badge cyan">HOW IT WORKS</span>
         <h2 class="section-title">From Browse to Application in 5 Steps</h2>
         <p class="section-desc">
-          Browse any job board normally. JobFoundry handles the rest — capturing, deduping, scoring, and tailoring — so you spend your energy on interviews, not spreadsheets.
+          Browse any job board normally. JobFoundry handles the rest (capturing, deduping, scoring, and tailoring) so you spend your energy on interviews, not spreadsheets.
         </p>
       </div>
 
@@ -191,7 +256,7 @@ import { resolvePath } from '../utils/paths.js';
           <span class="site-badge cyan">GETS PAST THE WALLS</span>
           <h3 class="principle-title">Works Where Server Scrapers Fail</h3>
           <p class="principle-desc">
-            Datacenter IPs get blocked by Cloudflare, CAPTCHAs, and login walls every day. Your browser session walks straight through — so JobFoundry captures the listings that scrapers miss.
+            Datacenter IPs get blocked by Cloudflare, CAPTCHAs, and login walls every day. Your browser session walks straight through, so JobFoundry captures the listings that scrapers miss.
           </p>
         </BentoTile>
 
@@ -208,6 +273,14 @@ import { resolvePath } from '../utils/paths.js';
           <h3 class="principle-title">AGPL-3.0 Open Source</h3>
           <p class="principle-desc">
             Inspect every line. Self-host it. Fork it. Leave with your data at any time. Tools for stressful moments in people’s lives must never become traps.
+          </p>
+        </BentoTile>
+
+        <BentoTile colSpan={4} variant="elevated">
+          <span class="site-badge cyan">CLAUDE DESKTOP · CURSOR · MCP</span>
+          <h3 class="principle-title">Built-In MCP Server for Your AI Assistant</h3>
+          <p class="principle-desc">
+            Connect Claude Desktop, Cursor, or any MCP-compatible tool directly to your local JobFoundry database to query saved jobs, filter top fit scores, inspect skill gaps, and update Kanban stages.
           </p>
         </BentoTile>
       </div>
@@ -269,6 +342,72 @@ import { resolvePath } from '../utils/paths.js';
     align-items: center;
     flex-wrap: wrap;
     gap: 0.75rem;
+  }
+
+  .store-links-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .store-links-label {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .store-links-row a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  .store-links-row a:hover {
+    text-decoration: underline;
+  }
+
+  .showcase-section {
+    padding: 2rem 0 3rem;
+  }
+
+  .showcase-hero-frame,
+  .showcase-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md, 12px);
+    overflow: hidden;
+  }
+
+  .showcase-hero-frame {
+    margin-bottom: 1.25rem;
+  }
+
+  .showcase-hero-frame img,
+  .showcase-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .showcase-caption {
+    padding: 0.85rem 1.1rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border-subtle);
+    line-height: 1.5;
+  }
+
+  .showcase-caption strong {
+    color: var(--text-primary);
+  }
+
+  .showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
   }
 
   .invariant-tile {
@@ -503,6 +642,10 @@ import { resolvePath } from '../utils/paths.js';
     }
 
     .quickstart-options {
+      grid-template-columns: 1fr;
+    }
+
+    .showcase-grid {
       grid-template-columns: 1fr;
     }
   }
