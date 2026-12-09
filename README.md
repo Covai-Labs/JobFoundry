@@ -2,9 +2,9 @@
 
 # JobFoundry
 
-**Search 42+ job boards. See which roles fit you best. Tailor honest resumes.**
+**Search job boards. See which roles fit you best. Tailor honest resumes.**
 
-JobFoundry finds openings across 42+ boards and captures listings as you browse, removes duplicates, scores each role 0–100 against your resume, and generates truthful tailored PDFs. Track everything, 100% on your machine.
+JobFoundry searches major job boards and captures listings across 42+ ATS platforms and boards as you browse, removes duplicates, scores each role 0–100 against your resume, and generates truthful tailored PDFs. Track everything, 100% on your machine.
 
 [![Website](https://img.shields.io/badge/Website-jobfoundry.covai.org-blueviolet)](https://jobfoundry.covai.org/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -67,7 +67,7 @@ Search or browse  →  Extension captures  →  Dedup + Score  →  Tailor + Tra
 
 ### 🔎 Multi-Board Search & Browser Capture
 
-Search across 42+ supported boards and ATS platforms at once, or browse LinkedIn, Indeed, Greenhouse, Lever, Workday, and Ashby normally while the extension captures listings silently. No copy-pasting, and no server scraping: requests run from your own logged-in browser session, so boards that require sign-in still work.
+Search major job boards at once, or browse LinkedIn, Indeed, Greenhouse, Lever, Workday, Ashby, and 42+ supported boards and ATS platforms while the extension captures listings silently. No copy-pasting, and no server scraping: requests run from your own logged-in browser session, so boards that require sign-in still work.
 
 ### 🧹 Automatic Dedup
 
