@@ -3,7 +3,7 @@
 // JobFoundry - Windows launcher (process manager)
 // Node port of packaging/launcher.sh for the MSIX package.
 //
-// Started by the JobFoundry.exe shim (FullTrust MSIX app). Starts the three
+// Started by the JobFoundryLauncher.exe shim (FullTrust MSIX app). Starts the three
 // localhost services (tailor, scorer, ingest), opens the browser, and keeps
 // running until a service exits or the user stops the app.
 //
@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // ------------------------------------------------------------------------------
-// 1. Locate package root (JobFoundry.exe sits at the package root)
+// 1. Locate package root (JobFoundryLauncher.exe sits at the package root)
 // ------------------------------------------------------------------------------
 // This script ships at <root>\usr\share\jobfoundry\windows\launcher.mjs, so the
 // package root is four directories up from the script dir (NOT the node.exe dir).

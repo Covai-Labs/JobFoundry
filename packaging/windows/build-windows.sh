@@ -12,7 +12,7 @@
 #     plain npm ci yields prebuilds/win32-x64.node - no native build
 #   - App code: ingest API, scorer + tailor Python services, prebuilt web SPA,
 #     PDF toolchain (folio-export + puppeteer + themes)
-#   - JobFoundry.exe (Go shim) and MSIX assets generated with the bundled Go
+#   - JobFoundryLauncher.exe (Go shim) and MSIX assets generated with the bundled Go
 #     toolchain
 #
 # The payload is then packed into a signed .msix by the package-windows-msix
@@ -326,13 +326,13 @@ cp "$SCRIPT_DIR/launcher.mjs" "$APP_SHARE/windows/launcher.mjs"
 cp "$SCRIPT_DIR/jobfoundry.ps1" "$APP_SHARE/windows/jobfoundry.ps1"
 
 # ------------------------------------------------------------------------------
-# 9. Build the shim (JobFoundry.exe) and MSIX assets with the bundled Go
+# 9. Build the shims (JobFoundryLauncher.exe, jobfoundry.exe) and MSIX assets
 # ------------------------------------------------------------------------------
-echo "[windows] building JobFoundry.exe shim..."
+echo "[windows] building JobFoundryLauncher.exe shim..."
 (cd "$SCRIPT_DIR/launcher-src" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  "$GO_BIN" build -trimpath -ldflags "-s -w" -o "$PAYLOAD/JobFoundry.exe" .)
-file "$PAYLOAD/JobFoundry.exe" | grep -qi "PE32" \
-  || { echo "[windows] ERROR: JobFoundry.exe is not a Windows PE binary" >&2; exit 1; }
+  "$GO_BIN" build -trimpath -ldflags "-s -w" -o "$PAYLOAD/JobFoundryLauncher.exe" .)
+file "$PAYLOAD/JobFoundryLauncher.exe" | grep -qi "PE32" \
+  || { echo "[windows] ERROR: JobFoundryLauncher.exe is not a Windows PE binary" >&2; exit 1; }
 
 echo "[windows] building jobfoundry.exe control-CLI shim..."
 (cd "$SCRIPT_DIR/jobfoundry-cli-src" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \

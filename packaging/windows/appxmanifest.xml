@@ -37,7 +37,7 @@
 
   <Applications>
     <Application Id="JobFoundry"
-                 Executable="JobFoundry.exe"
+                 Executable="JobFoundryLauncher.exe"
                  EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
           DisplayName="JobFoundry"
