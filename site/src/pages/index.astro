@@ -172,13 +172,29 @@ import { resolvePath } from '../utils/paths.js';
       </div>
 
       <div class="showcase-hero-frame">
-        <img
-          src={resolvePath('/images/02-job-feed.png')}
-          alt="JobFoundry Job Feed showing 94% fit score, skill breakdown, and tailored PDF resume export"
-          loading="lazy"
-        />
+        <a
+          href="https://www.youtube.com/watch?v=tcZ-kSHtYfo&t=21s"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="showcase-demo-link"
+          title="Watch the installation & configuration guide on YouTube"
+        >
+          <img
+            id="showcase-demo-img"
+            src={resolvePath('/images/02-job-feed.png')}
+            data-gif-src={resolvePath('/images/jobfoundry-demo.gif')}
+            alt="JobFoundry Job Feed showing 94% fit score, skill breakdown, and tailored PDF resume export"
+            loading="lazy"
+          />
+        </a>
         <div class="showcase-caption">
           <strong>Job Feed &amp; Fit Evaluation:</strong> Side-by-side 0–100 fit score, matching skills, gaps, and one-click PDF / ATS plaintext export.
+          <a
+            href="https://www.youtube.com/watch?v=tcZ-kSHtYfo&t=21s"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="showcase-yt-link"
+          >Watch install &amp; setup guide on YouTube →</a>
         </div>
       </div>
 
@@ -402,6 +418,30 @@ import { resolvePath } from '../utils/paths.js';
 
   .showcase-caption strong {
     color: var(--text-primary);
+  }
+
+  .showcase-demo-link {
+    display: block;
+    cursor: pointer;
+  }
+
+  #showcase-demo-img {
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .showcase-yt-link {
+    display: inline-block;
+    margin-left: 0.5rem;
+    color: var(--text-primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .showcase-yt-link:hover {
+    color: var(--accent-primary);
   }
 
   .showcase-grid {
@@ -703,3 +743,38 @@ import { resolvePath } from '../utils/paths.js';
     }
   }
 </style>
+
+<script is:inline>
+  (() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const img = document.getElementById('showcase-demo-img');
+    if (!img) return;
+    const gifSrc = img.dataset.gifSrc;
+    if (!gifSrc) return;
+
+    const loadGif = () => {
+      const preloader = new Image();
+      preloader.onload = () => {
+        img.src = gifSrc;
+      };
+      preloader.src = gifSrc;
+    };
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer.disconnect();
+            loadGif();
+          }
+        },
+        { rootMargin: '200px 0px' },
+      );
+      observer.observe(img);
+    } else {
+      window.addEventListener('load', loadGif, { once: true });
+    }
+  })();
+</script>

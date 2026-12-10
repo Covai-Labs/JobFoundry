@@ -27,7 +27,7 @@ JobFoundry searches major job boards and captures listings across 42+ ATS platfo
     <img src="site/public/images/jobfoundry-demo.gif" alt="JobFoundry Overview: Extension, Job Feed, Fit Scoring, Pipeline Funnel, and Local AI" width="800" />
   </a>
   <br />
-  <em>🎬 <a href="https://youtu.be/tcZ-kSHtYfo">Click to watch the 3-minute installation &amp; configuration walkthrough on YouTube</a></em>
+  <em>🎬 <a href="https://youtu.be/tcZ-kSHtYfo">Click to watch the installation &amp; configuration guide on YouTube</a></em>
 </p>
 
 ---
@@ -146,7 +146,11 @@ Full walkthrough: **[Quickstart Guide](https://jobfoundry.covai.org/docs/getting
 
 On x86_64 Linux with glibc 2.39+ (e.g. Ubuntu 24.04+, Fedora 40+, Arch), download the `.AppImage` from [Releases](https://github.com/Covai-Labs/JobFoundry/releases), `chmod +x`, and run. It bundles the full stack, with no container runtime needed. On older distributions or ARM Linux, use Docker or Podman instead.
 
-> Other desktop builds (Windows `.msix`, macOS Homebrew) are also on the [Releases](https://github.com/Covai-Labs/JobFoundry/releases) page.
+> Other desktop builds (Windows `.msix` / Microsoft Store, macOS Homebrew) are also available on the [Releases](https://github.com/Covai-Labs/JobFoundry/releases) page (convenience builds — the one-line container install above is recommended).
+>
+> <a href="https://get.microsoft.com/installer/download/9mtqbbsn2hnj?referrer=appbadge">
+>   <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="160" />
+> </a>
 
 ---
 
