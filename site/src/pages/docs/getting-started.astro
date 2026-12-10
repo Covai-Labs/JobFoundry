@@ -75,10 +75,22 @@ import { resolvePath } from '../../utils/paths.js';
           <em>Requires glibc 2.39+ (Fedora 40+, Ubuntu 24.04+, Debian 13+, Arch). For older distributions, use Method 1 (Docker/Podman). Convenience build — please report issues.</em>
         </li>
         <li>
-          <strong>Windows 11:</strong> download <code>JobFoundry-&lt;version&gt;-x64.msix</code>
+          <strong>Windows 11:</strong> install from the Microsoft Store or download <code>JobFoundry-&lt;version&gt;-x64.msix</code>
           and <code>JobFoundry.cer</code>. Right-click the Start button → Terminal
           (Admin) and trust the release certificate (repeat if a release uses a new certificate), then install the package.
           <em>Convenience build — please report issues.</em>
+          <div style="margin-top: 0.6rem;">
+            <script type="module" src="https://get.microsoft.com/badge/ms-store-badge.bundled.js"></script>
+            <ms-store-badge
+              productid="9mtqbbsn2hnj"
+              productname="JobFoundry"
+              window-mode="direct"
+              theme="auto"
+              size="large"
+              language="en"
+              animation="on"
+            ></ms-store-badge>
+          </div>
         </li>
         <li>
           <strong>macOS (Apple Silicon):</strong> install via Homebrew:
