@@ -11,6 +11,14 @@ services:
       - '8080:8080'
     # Compose automatically reads a local .env file for these optional overrides.
     # Defaults match the all-in-one image, so a fresh clone starts without one.
+    #
+    # Two-tier config model:
+    #   1. Infrastructure & boot vars (PORT, DB_PATH, DATA_DIR, ARTIFACTS_DIR,
+    #      REGISTRATION_MODE, TRUST_PROXY, API_KEYS, ALLOWED_LLM_BASES, LOG_LEVEL)
+    #      are read from the environment on every process start.
+    #   2. App & LLM settings (SCORER_*, TAILOR_*, OPENROUTER_API_KEY, OPIK_*, etc.)
+    #      seed SQLite `system_settings` on first boot only (`INSERT OR IGNORE`).
+    #      Once seeded, SQLite is the single source of truth and UI edits win.
     environment:
       PORT: ${PORT-8080}
       API_KEYS: ${API_KEYS-}

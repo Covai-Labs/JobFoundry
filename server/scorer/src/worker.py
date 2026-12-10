@@ -397,6 +397,17 @@ class WorkerDaemon:
         self.poll_interval = max(1.0, poll_interval_seconds)
         self.enabled = enabled
 
+        # Snapshot initial/default values so clearing a setting in SQLite
+        # system_settings reverts to the startup default rather than staying
+        # stuck on a previously synced DB value.
+        self._default_poll_interval = self.poll_interval
+        self._default_enabled = self.enabled
+        self._default_threshold = store.threshold
+        client = getattr(screener, "llm_client", None)
+        self._default_model = getattr(client, "model", None) if client else None
+        self._default_api_key = getattr(client, "api_key", None) if client else None
+        self._default_api_base = getattr(client, "api_base", None) if client else None
+
         self._lock = asyncio.Lock()
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -411,40 +422,51 @@ class WorkerDaemon:
     def _sync_settings(self) -> None:
         """
         Dynamically synchronize threshold, model, and worker settings from SQLite system_settings.
+        Precedence: SQLite system_settings row -> startup/code default.
+        Cleared or deleted rows revert to the snapshotted startup defaults.
         """
         try:
-            settings = self.store.get_system_settings()
-            if not settings:
-                return
+            settings = self.store.get_system_settings() or {}
 
-            if "scorer_threshold" in settings:
+            raw_thresh = settings.get("scorer_threshold")
+            if raw_thresh is not None and str(raw_thresh).strip() != "":
                 try:
-                    thresh = int(settings["scorer_threshold"])
-                    if 0 <= thresh <= 100:
-                        self.store.threshold = thresh
+                    thresh = int(raw_thresh)
+                    self.store.threshold = thresh if 0 <= thresh <= 100 else self._default_threshold
                 except (ValueError, TypeError):
-                    pass
+                    self.store.threshold = self._default_threshold
+            else:
+                self.store.threshold = self._default_threshold
 
-            if "worker_enabled" in settings:
-                val = str(settings["worker_enabled"]).strip().lower()
-                self.enabled = val in ("true", "1", "yes")
+            raw_enabled = settings.get("worker_enabled")
+            if raw_enabled is not None and str(raw_enabled).strip() != "":
+                val = str(raw_enabled).strip().lower()
+                if val in ("true", "1", "yes"):
+                    self.enabled = True
+                elif val in ("false", "0", "no"):
+                    self.enabled = False
+                else:
+                    self.enabled = self._default_enabled
+            else:
+                self.enabled = self._default_enabled
 
-            if "worker_poll_interval_seconds" in settings:
+            raw_interval = settings.get("worker_poll_interval_seconds")
+            if raw_interval is not None and str(raw_interval).strip() != "":
                 try:
-                    interval = float(settings["worker_poll_interval_seconds"])
-                    if interval > 0:
-                        self.poll_interval = interval
+                    interval = float(raw_interval)
+                    self.poll_interval = interval if interval > 0 else self._default_poll_interval
                 except (ValueError, TypeError):
-                    pass
+                    self.poll_interval = self._default_poll_interval
+            else:
+                self.poll_interval = self._default_poll_interval
 
             client = getattr(self.screener, "llm_client", None)
             if client and hasattr(client, "model"):
-                if settings.get("scorer_model"):
-                    client.model = settings["scorer_model"]
-                if settings.get("scorer_api_key"):
-                    client.api_key = settings["scorer_api_key"]
-                if settings.get("scorer_api_base"):
-                    client.api_base = settings["scorer_api_base"]
+                client.model = settings.get("scorer_model") or self._default_model
+                if hasattr(client, "api_key"):
+                    client.api_key = settings.get("scorer_api_key") or self._default_api_key
+                if hasattr(client, "api_base"):
+                    client.api_base = settings.get("scorer_api_base") or self._default_api_base
         except Exception as e:
             logger.warning("Failed to sync dynamic settings in WorkerDaemon: %s", e)
 
