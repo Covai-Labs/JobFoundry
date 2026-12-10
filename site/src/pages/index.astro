@@ -425,6 +425,12 @@ import { resolvePath } from '../utils/paths.js';
     cursor: pointer;
   }
 
+  #showcase-demo-img {
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    object-position: top;
+  }
+
   .showcase-yt-link {
     display: inline-block;
     margin-left: 0.5rem;
@@ -740,6 +746,9 @@ import { resolvePath } from '../utils/paths.js';
 
 <script is:inline>
   (() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
     const img = document.getElementById('showcase-demo-img');
     if (!img) return;
     const gifSrc = img.dataset.gifSrc;

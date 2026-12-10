@@ -75,9 +75,10 @@ import { resolvePath } from '../../utils/paths.js';
           <em>Requires glibc 2.39+ (Fedora 40+, Ubuntu 24.04+, Debian 13+, Arch). For older distributions, use Method 1 (Docker/Podman). Convenience build — please report issues.</em>
         </li>
         <li>
-          <strong>Windows 11:</strong> install from the Microsoft Store or download <code>JobFoundry-&lt;version&gt;-x64.msix</code>
-          and <code>JobFoundry.cer</code>. Right-click the Start button → Terminal
-          (Admin) and trust the release certificate (repeat if a release uses a new certificate), then install the package.
+          <strong>Windows 11:</strong> install from the
+          <a href="https://apps.microsoft.com/detail/9mtqbbsn2hnj" target="_blank" rel="noopener noreferrer">Microsoft Store</a>
+          and launch <strong>JobFoundry</strong> from the Start menu, or download <code>JobFoundry-&lt;version&gt;-x64.msix</code>
+          and <code>JobFoundry.cer</code> from Releases and follow the manual MSIX steps below.
           <em>Convenience build — please report issues.</em>
           <div style="margin-top: 0.6rem;">
             <script type="module" src="https://get.microsoft.com/badge/ms-store-badge.bundled.js"></script>
@@ -100,6 +101,11 @@ import { resolvePath } from '../../utils/paths.js';
           <em>For Intel Macs, use Method 1 (Docker). Convenience build — please report issues.</em>
         </li>
       </ul>
+      <p>
+        <strong>Manual Windows <code>.msix</code> install only</strong> (not needed for Microsoft Store installs):
+        right-click the Start button → Terminal (Admin), trust the release certificate
+        (repeat if a release uses a new certificate), and install the package:
+      </p>
       <TerminalSnippet
         command="Import-Certificate -FilePath .\JobFoundry.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople"
         title="TRUST CERTIFICATE (ADMIN POWERSHELL)"
