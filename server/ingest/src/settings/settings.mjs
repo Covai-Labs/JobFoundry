@@ -604,12 +604,13 @@ export function seedSystemSettingsFromEnv(db, env = process.env) {
       }
     }
     const seededKeys = new Set(seededList);
+    const metadataMap = new Map(Object.entries(SETTINGS_METADATA));
     let markerDirty = false;
 
     const getEffectiveProviderForBase = (providerKey) => {
       const row = selectMarker.get(providerKey);
       if (row?.value) return String(row.value).trim().toLowerCase();
-      const spec = SETTINGS_METADATA[providerKey];
+      const spec = metadataMap.get(providerKey);
       const envVal = spec?.env ? getEnvValue(spec.env, env) : undefined;
       if (envVal) return String(envVal).trim().toLowerCase();
       return String(spec?.default || 'openrouter')
@@ -617,7 +618,7 @@ export function seedSystemSettingsFromEnv(db, env = process.env) {
         .toLowerCase();
     };
 
-    for (const [key, spec] of Object.entries(SETTINGS_METADATA)) {
+    for (const [key, spec] of metadataMap.entries()) {
       if (!spec.env || seededKeys.has(key)) continue;
 
       let envVal;
@@ -633,11 +634,11 @@ export function seedSystemSettingsFromEnv(db, env = process.env) {
         envVal = getEnvValue(spec.env, env);
       }
 
-      if (envVal === undefined || envVal === '') continue;
-
-      const res = insertIfMissing.run(key, String(envVal), now);
-      if (res.changes > 0) {
-        newlySeeded.push(key);
+      if (envVal !== undefined && envVal !== '') {
+        const res = insertIfMissing.run(key, String(envVal), now);
+        if (res.changes > 0) {
+          newlySeeded.push(key);
+        }
       }
       seededKeys.add(key);
       markerDirty = true;

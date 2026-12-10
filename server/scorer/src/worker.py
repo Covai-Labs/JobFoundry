@@ -419,6 +419,47 @@ class WorkerDaemon:
     def is_running(self) -> bool:
         return self._task is not None and not self._task.done()
 
+    @staticmethod
+    def _parse_threshold(raw: Any, default: int) -> int:
+        if raw is None or str(raw).strip() == "":
+            return default
+        try:
+            thresh = int(raw)
+            return thresh if 0 <= thresh <= 100 else default
+        except (ValueError, TypeError):
+            return default
+
+    @staticmethod
+    def _parse_enabled(raw: Any, default: bool) -> bool:
+        if raw is None or str(raw).strip() == "":
+            return default
+        val = str(raw).strip().lower()
+        if val in ("true", "1", "yes"):
+            return True
+        if val in ("false", "0", "no"):
+            return False
+        return default
+
+    @staticmethod
+    def _parse_poll_interval(raw: Any, default: float) -> float:
+        if raw is None or str(raw).strip() == "":
+            return default
+        try:
+            interval = float(raw)
+            return interval if interval > 0 else default
+        except (ValueError, TypeError):
+            return default
+
+    def _sync_llm_client(self, settings: dict[str, str]) -> None:
+        client = getattr(self.screener, "llm_client", None)
+        if not (client and hasattr(client, "model")):
+            return
+        client.model = settings.get("scorer_model") or self._default_model
+        if hasattr(client, "api_key"):
+            client.api_key = settings.get("scorer_api_key") or self._default_api_key
+        if hasattr(client, "api_base"):
+            client.api_base = settings.get("scorer_api_base") or self._default_api_base
+
     def _sync_settings(self) -> bool:
         """
         Dynamically synchronize threshold, model, and worker settings from SQLite system_settings.
@@ -434,45 +475,16 @@ class WorkerDaemon:
             return False
 
         try:
-            raw_thresh = settings.get("scorer_threshold")
-            if raw_thresh is not None and str(raw_thresh).strip() != "":
-                try:
-                    thresh = int(raw_thresh)
-                    self.store.threshold = thresh if 0 <= thresh <= 100 else self._default_threshold
-                except (ValueError, TypeError):
-                    self.store.threshold = self._default_threshold
-            else:
-                self.store.threshold = self._default_threshold
-
-            raw_enabled = settings.get("worker_enabled")
-            if raw_enabled is not None and str(raw_enabled).strip() != "":
-                val = str(raw_enabled).strip().lower()
-                if val in ("true", "1", "yes"):
-                    self.enabled = True
-                elif val in ("false", "0", "no"):
-                    self.enabled = False
-                else:
-                    self.enabled = self._default_enabled
-            else:
-                self.enabled = self._default_enabled
-
-            raw_interval = settings.get("worker_poll_interval_seconds")
-            if raw_interval is not None and str(raw_interval).strip() != "":
-                try:
-                    interval = float(raw_interval)
-                    self.poll_interval = interval if interval > 0 else self._default_poll_interval
-                except (ValueError, TypeError):
-                    self.poll_interval = self._default_poll_interval
-            else:
-                self.poll_interval = self._default_poll_interval
-
-            client = getattr(self.screener, "llm_client", None)
-            if client and hasattr(client, "model"):
-                client.model = settings.get("scorer_model") or self._default_model
-                if hasattr(client, "api_key"):
-                    client.api_key = settings.get("scorer_api_key") or self._default_api_key
-                if hasattr(client, "api_base"):
-                    client.api_base = settings.get("scorer_api_base") or self._default_api_base
+            self.store.threshold = self._parse_threshold(
+                settings.get("scorer_threshold"), self._default_threshold
+            )
+            self.enabled = self._parse_enabled(
+                settings.get("worker_enabled"), self._default_enabled
+            )
+            self.poll_interval = self._parse_poll_interval(
+                settings.get("worker_poll_interval_seconds"), self._default_poll_interval
+            )
+            self._sync_llm_client(settings)
         except Exception as e:
             logger.warning("Failed to sync dynamic settings in WorkerDaemon: %s", e)
         return True
