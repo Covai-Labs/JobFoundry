@@ -1,0 +1,70 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.000
+Go to the project's GitHub page and in the README you can find this one-line installer script, and you can just paste
+
+00:00:06.000 --> 00:00:15.000
+it into your favorite terminal. It might take a while depending on the speed of your internet, but then it'll install and give you this URL that
+
+00:00:15.000 --> 00:00:23.000
+you can open in your browser. On the first run, you'll be asked to sign up, and the first account that you create will have
+
+00:00:23.000 --> 00:00:31.000
+administrator access. Then you can start configuring things: you can pick between the available LLM API
+
+00:00:31.000 --> 00:00:40.000
+providers, or you can add your own connection if you want to have a custom base URL.
+
+00:00:40.000 --> 00:00:49.000
+Here I'm just adding something with my API key, and after that I fetch the available models and pick this free model for this
+
+00:00:49.000 --> 00:00:58.000
+particular demo. Then you can scroll down and configure different models for different purposes. Next thing is your profile.
+
+00:00:58.000 --> 00:01:06.000
+Here you can import any standard format. Here I'm uploading the JSON itself, but otherwise if you use other formats, AI will parse and prepare
+
+00:01:06.000 --> 00:01:14.000
+the JSON. Then you come to this theme preview. You can preview any of the available themes and pick one, and you also have the option to choose
+
+00:01:14.000 --> 00:01:20.000
+between single-page and multi-page—where if you pick single-page, it'll no longer be the standard A4.
+
+00:01:20.000 --> 00:01:28.000
+So even if your CV tends to run to multiple pages, it just combines into one longer PDF. It's just a
+
+00:01:28.000 --> 00:01:36.000
+novelty kind of thing, but you can pick whatever you like. Next is to select the roles that you're interested in. AI will
+
+00:01:36.000 --> 00:01:43.000
+synthesize the roles based on your CV, and you can configure the providers you want to search.
+
+00:01:43.000 --> 00:01:52.000
+Then you have to pair the browser extension. Just click on the link for your browser, install the add-on,
+
+00:01:52.000 --> 00:02:01.000
+and you can pin it for easy access. After that, you can launch it and use this one-click connect, which will look at your open tabs and
+
+00:02:01.000 --> 00:02:07.000
+quickly pair it. Once you mark it as paired, you can go to the home screen and start searching for
+
+00:02:07.000 --> 00:02:15.000
+matching jobs. Once the search completes, you'll get something like this with the fit score and other
+
+00:02:15.000 --> 00:02:22.000
+information that you can see. On the left side you have this list of jobs, and on the right side you have
+
+00:02:22.000 --> 00:02:30.000
+relevant details like what was tailored and the diff, and you can see the preview of your CV. Then
+
+00:02:30.000 --> 00:02:38.000
+you also have notes that you can save, and there is a Copilot that can answer questions for you or create cover letters. So if you're applying
+
+00:02:38.000 --> 00:02:46.000
+in the standard way, you just open the link, go to apply for jobs, download your CV, and once that's downloaded, go to the job
+
+00:02:46.000 --> 00:02:54.000
+posting, upload your PDF, apply, and then click on "Mark Applied" to move it to the Applied stage.
+
+00:02:54.000 --> 00:02:58.000
+Here you can look at the pipeline and see how things are going.
