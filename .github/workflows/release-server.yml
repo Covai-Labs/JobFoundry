@@ -287,6 +287,6 @@ jobs:
           shopt -s nullglob
           (
             cd dist-openforge
-            sha256sum *.AppImage *.tar.gz *.msix > SHA256SUMS-server.txt
+            sha256sum *.AppImage *.AppImage.zsync *.tar.gz *.msix > SHA256SUMS-server.txt
           )
           python3 .github/scripts/publish-openforge-frs.py dist-openforge/*

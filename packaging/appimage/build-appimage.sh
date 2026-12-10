@@ -348,6 +348,17 @@ else
 fi
 (cd "$BUILD_DIR" && "$APPIMAGETOOL" "${APPIMAGETOOL_ARGS[@]}" "$(basename "$APPDIR")" "$OUTPUT_DIR/$APPIMAGE_NAME")
 
+if [ "${#APPIMAGETOOL_ARGS[@]}" -gt 0 ]; then
+  ZSYNC_NAME="${APPIMAGE_NAME}.zsync"
+  if [ ! -f "$OUTPUT_DIR/$ZSYNC_NAME" ] && [ -f "$BUILD_DIR/$ZSYNC_NAME" ]; then
+    mv "$BUILD_DIR/$ZSYNC_NAME" "$OUTPUT_DIR/$ZSYNC_NAME"
+  fi
+  if [ ! -f "$OUTPUT_DIR/$ZSYNC_NAME" ]; then
+    echo "[appimage] ERROR: expected zsync sidecar not found at $OUTPUT_DIR/$ZSYNC_NAME" >&2
+    exit 1
+  fi
+fi
+
 echo ""
 echo "[appimage] done."
 du -sh "$APPDIR" | sed 's/^/[appimage] AppDir size: /'
