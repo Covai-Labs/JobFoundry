@@ -386,3 +386,34 @@ async def test_worker_daemon_sync_settings_applies_and_reverts_on_clear(store: J
     assert store.threshold == 75
     assert daemon.poll_interval == 10.0
     assert daemon.enabled is True
+
+
+@pytest.mark.asyncio
+async def test_worker_daemon_skips_tick_on_settings_read_error(store: JobStore, screener: Screener):
+    store.conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    store.conn.commit()
+
+    daemon = WorkerDaemon(
+        store=store,
+        screener=screener,
+        poll_interval_seconds=25.0,
+        enabled=False,
+    )
+
+    def failing_get_system_settings(strict: bool = False):
+        raise RuntimeError("database is locked")
+
+    store.get_system_settings = failing_get_system_settings  # type: ignore[method-assign]
+
+    res = await daemon.tick()
+    assert res["ok"] is False
+    assert res["status"] == "settings_read_error"
+    assert daemon.enabled is False

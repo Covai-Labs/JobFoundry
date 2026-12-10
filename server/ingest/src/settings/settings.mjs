@@ -574,22 +574,10 @@ export function seedSystemSettingsFromEnv(db, env = process.env) {
   );
   if (!hasSystemSettings) return [];
 
-  let seededList = [];
-  const markerRow = db
-    .prepare('SELECT value FROM system_settings WHERE key = ?')
-    .get(ENV_SEEDED_KEYS_SETTING);
-  if (markerRow?.value) {
-    try {
-      const parsed = JSON.parse(markerRow.value);
-      if (Array.isArray(parsed)) seededList = parsed;
-    } catch {
-      seededList = [];
-    }
-  }
-  const seededKeys = new Set(seededList);
   const newlySeeded = [];
   const now = Date.now();
 
+  const selectMarker = db.prepare('SELECT value FROM system_settings WHERE key = ?');
   const insertIfMissing = db.prepare(
     'INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)'
   );
@@ -601,11 +589,50 @@ export function seedSystemSettingsFromEnv(db, env = process.env) {
       updated_at = excluded.updated_at
   `);
 
+  const COMPATIBLE_OPENAI_BASE_PROVIDERS = new Set(['openai', 'custom', 'ollama']);
+  const OPENAI_BASE_ENV_KEYS = new Set(['OPENAI_BASE_URL', 'OPENAI_API_BASE']);
+
   const seedTx = db.transaction(() => {
+    let seededList = [];
+    const markerRow = selectMarker.get(ENV_SEEDED_KEYS_SETTING);
+    if (markerRow?.value) {
+      try {
+        const parsed = JSON.parse(markerRow.value);
+        if (Array.isArray(parsed)) seededList = parsed;
+      } catch {
+        seededList = [];
+      }
+    }
+    const seededKeys = new Set(seededList);
     let markerDirty = false;
+
+    const getEffectiveProviderForBase = (providerKey) => {
+      const row = selectMarker.get(providerKey);
+      if (row?.value) return String(row.value).trim().toLowerCase();
+      const spec = SETTINGS_METADATA[providerKey];
+      const envVal = spec?.env ? getEnvValue(spec.env, env) : undefined;
+      if (envVal) return String(envVal).trim().toLowerCase();
+      return String(spec?.default || 'openrouter')
+        .trim()
+        .toLowerCase();
+    };
+
     for (const [key, spec] of Object.entries(SETTINGS_METADATA)) {
       if (!spec.env || seededKeys.has(key)) continue;
-      const envVal = getEnvValue(spec.env, env);
+
+      let envVal;
+      if (key === 'default_llm_api_base' || key === 'tailor_api_base') {
+        const providerKey = key === 'tailor_api_base' ? 'tailor_provider' : 'default_llm_provider';
+        const provider = getEffectiveProviderForBase(providerKey);
+        const candidates = Array.isArray(spec.env) ? spec.env : [spec.env];
+        const allowedCandidates = COMPATIBLE_OPENAI_BASE_PROVIDERS.has(provider)
+          ? candidates
+          : candidates.filter((k) => !OPENAI_BASE_ENV_KEYS.has(k));
+        envVal = getEnvValue(allowedCandidates, env);
+      } else {
+        envVal = getEnvValue(spec.env, env);
+      }
+
       if (envVal === undefined || envVal === '') continue;
 
       const res = insertIfMissing.run(key, String(envVal), now);

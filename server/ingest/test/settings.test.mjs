@@ -31,9 +31,9 @@ test('maskSecret correctly masks API keys', () => {
 
 test('getAllSettings returns defaults when DB and env are empty', () => {
   const db = new Database(':memory:');
-  migrate(db);
+  migrate(db, {});
 
-  const { settings, meta } = getAllSettings(db, { env: {} });
+  const { settings, meta } = getAllSettings(db);
   assert.equal(settings.scorer_model, 'openrouter/google/gemini-2.0-flash-exp:free');
   assert.equal(settings.scorer_threshold, 75);
   assert.equal(settings.scorer_inherit_default, true);

@@ -185,7 +185,7 @@ export function migrate(db, env = process.env) {
     }
   }
 
-  backfillReposts(db);
-  seedSystemSettingsFromEnv(db, env);
   initConnectionsStore(db);
+  seedSystemSettingsFromEnv(db, env);
+  backfillReposts(db);
 }

@@ -397,12 +397,12 @@ class WorkerDaemon:
         self.poll_interval = max(1.0, poll_interval_seconds)
         self.enabled = enabled
 
-        # Snapshot initial/default values so clearing a setting in SQLite
-        # system_settings reverts to the startup default rather than staying
-        # stuck on a previously synced DB value.
-        self._default_poll_interval = self.poll_interval
-        self._default_enabled = self.enabled
-        self._default_threshold = store.threshold
+        # Code defaults used when SQLite system_settings rows are cleared or absent.
+        # Avoid snapshotting env-derived startup values for threshold/enabled/poll_interval
+        # so clearing a setting in the UI reverts to the code default.
+        self._default_poll_interval = 10.0
+        self._default_enabled = True
+        self._default_threshold = 75
         client = getattr(screener, "llm_client", None)
         self._default_model = getattr(client, "model", None) if client else None
         self._default_api_key = getattr(client, "api_key", None) if client else None
@@ -419,15 +419,21 @@ class WorkerDaemon:
     def is_running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def _sync_settings(self) -> None:
+    def _sync_settings(self) -> bool:
         """
         Dynamically synchronize threshold, model, and worker settings from SQLite system_settings.
-        Precedence: SQLite system_settings row -> startup/code default.
-        Cleared or deleted rows revert to the snapshotted startup defaults.
+        Precedence: SQLite system_settings row -> code default.
+        Returns False if reading system_settings failed so the caller skips processing.
         """
         try:
-            settings = self.store.get_system_settings() or {}
+            if hasattr(self.store, "has_table") and not self.store.has_table("system_settings"):
+                return True
+            settings = self.store.get_system_settings(strict=True)
+        except Exception as e:
+            logger.warning("Failed to read system_settings in WorkerDaemon: %s", e)
+            return False
 
+        try:
             raw_thresh = settings.get("scorer_threshold")
             if raw_thresh is not None and str(raw_thresh).strip() != "":
                 try:
@@ -469,6 +475,7 @@ class WorkerDaemon:
                     client.api_base = settings.get("scorer_api_base") or self._default_api_base
         except Exception as e:
             logger.warning("Failed to sync dynamic settings in WorkerDaemon: %s", e)
+        return True
 
     async def tick(self) -> dict[str, Any]:
         """
@@ -481,7 +488,8 @@ class WorkerDaemon:
         async with self._lock:
             self._in_flight = True
             try:
-                self._sync_settings()
+                if not self._sync_settings():
+                    return {"ok": False, "status": "settings_read_error"}
                 if not self.enabled:
                     return {"ok": True, "status": "disabled"}
                 result = await process_unscored_jobs(
