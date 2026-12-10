@@ -317,3 +317,103 @@ def test_api_worker_endpoints():
         tick_res = client.post("/api/v1/worker/tick")
         assert tick_res.status_code == 200
         assert tick_res.json()["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_worker_daemon_sync_settings_applies_and_reverts_on_clear(store: JobStore):
+    store.conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    store.conn.commit()
+
+    class DummyLLM:
+        def __init__(self):
+            self.model = "default/model"
+            self.api_key = "default-key"
+            self.api_base = "https://default.example/v1"
+
+        async def score(self, job, resume, llm_settings=None):
+            return ScoreResult(score=80, reasoning="ok", missing_skills=[], matching_skills=[])
+
+    client = DummyLLM()
+    daemon = WorkerDaemon(
+        store=store,
+        screener=Screener(llm_client=client),
+        poll_interval_seconds=10.0,
+        enabled=True,
+    )
+
+    now = int(time.time() * 1000)
+    updates = [
+        ("scorer_model", "custom/new-model"),
+        ("scorer_api_key", "sk-new-key"),
+        ("scorer_api_base", "https://custom.example/v1"),
+        ("scorer_threshold", "88"),
+        ("worker_poll_interval_seconds", "25"),
+        ("worker_enabled", "false"),
+    ]
+    for k, v in updates:
+        store.conn.execute(
+            "INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)",
+            (k, v, now),
+        )
+    store.conn.commit()
+
+    res = await daemon.tick()
+    assert res["status"] == "disabled"
+    assert client.model == "custom/new-model"
+    assert client.api_key == "sk-new-key"
+    assert client.api_base == "https://custom.example/v1"
+    assert store.threshold == 88
+    assert daemon.poll_interval == 25.0
+    assert daemon.enabled is False
+
+    # Clearing all settings in SQLite must revert to startup defaults on next tick
+    store.conn.execute("DELETE FROM system_settings")
+    store.conn.commit()
+
+    res2 = await daemon.tick()
+    assert res2["status"] == "completed"
+    assert client.model == "default/model"
+    assert client.api_key == "default-key"
+    assert client.api_base == "https://default.example/v1"
+    assert store.threshold == 75
+    assert daemon.poll_interval == 10.0
+    assert daemon.enabled is True
+
+
+@pytest.mark.asyncio
+async def test_worker_daemon_skips_tick_on_settings_read_error(store: JobStore, screener: Screener):
+    store.conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    store.conn.commit()
+
+    daemon = WorkerDaemon(
+        store=store,
+        screener=screener,
+        poll_interval_seconds=25.0,
+        enabled=False,
+    )
+
+    def failing_get_system_settings(strict: bool = False):
+        raise RuntimeError("database is locked")
+
+    store.get_system_settings = failing_get_system_settings  # type: ignore[method-assign]
+
+    res = await daemon.tick()
+    assert res["ok"] is False
+    assert res["status"] == "settings_read_error"
+    assert daemon.enabled is False

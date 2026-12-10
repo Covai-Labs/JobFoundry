@@ -1,6 +1,7 @@
 /**
  * Settings management service for JobFoundry.
- * Provides SQLite persistence with .env fallback and secure secret masking.
+ * Provides SQLite persistence (seeded from .env on first boot) and secure secret masking.
+ * Precedence: user_settings → system_settings (seeded from env on first boot) → code default.
  */
 
 export const SENSITIVE_KEYS = new Set([
@@ -428,7 +429,6 @@ export const SETTINGS_METADATA = {
  */
 export function getTrustedApiBaseOrigins(env = process.env) {
   const tailorPort = env.TAILOR_PORT || 8081;
-  const scorerPort = env.SCORER_PORT || 8001;
   const defaults = [
     'http://127.0.0.1:11434',
     'http://localhost:11434',
@@ -436,10 +436,6 @@ export function getTrustedApiBaseOrigins(env = process.env) {
     'http://localhost:8081',
     `http://127.0.0.1:${tailorPort}`,
     `http://localhost:${tailorPort}`,
-    'http://127.0.0.1:8001',
-    'http://localhost:8001',
-    `http://127.0.0.1:${scorerPort}`,
-    `http://localhost:${scorerPort}`,
   ];
 
   const sources = (env.ALLOWED_LLM_BASES || '')
@@ -560,20 +556,113 @@ function getUserSettings(db, userId) {
   }
 }
 
+const ENV_SEEDED_KEYS_SETTING = '_env_seeded_keys';
+
 /**
- * Reads all effective settings from SQLite, falling back to process.env and defaults.
- * Precedence for an authenticated user: user_settings → system_settings → env → default.
+ * Seeds `system_settings` from environment variables on first boot only.
+ * Existing DB rows are never overwritten (`INSERT OR IGNORE`), and keys that
+ * have already been seeded once are tracked in `_env_seeded_keys` so clearing
+ * a setting in the UI will not be re-seeded from `.env` on subsequent restarts.
+ *
+ * @param {import('better-sqlite3').Database} db
+ * @param {object} [env=process.env]
+ * @returns {string[]} Keys newly seeded from env
+ */
+export function seedSystemSettingsFromEnv(db, env = process.env) {
+  const hasSystemSettings = Boolean(
+    db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='system_settings'").get()
+  );
+  if (!hasSystemSettings) return [];
+
+  const newlySeeded = [];
+  const now = Date.now();
+
+  const selectMarker = db.prepare('SELECT value FROM system_settings WHERE key = ?');
+  const insertIfMissing = db.prepare(
+    'INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)'
+  );
+  const upsertMarker = db.prepare(`
+    INSERT INTO system_settings (key, value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `);
+
+  const COMPATIBLE_OPENAI_BASE_PROVIDERS = new Set(['openai', 'custom', 'ollama']);
+  const OPENAI_BASE_ENV_KEYS = new Set(['OPENAI_BASE_URL', 'OPENAI_API_BASE']);
+
+  const seedTx = db.transaction(() => {
+    let seededList = [];
+    const markerRow = selectMarker.get(ENV_SEEDED_KEYS_SETTING);
+    if (markerRow?.value) {
+      try {
+        const parsed = JSON.parse(markerRow.value);
+        if (Array.isArray(parsed)) seededList = parsed;
+      } catch {
+        seededList = [];
+      }
+    }
+    const seededKeys = new Set(seededList);
+    const metadataMap = new Map(Object.entries(SETTINGS_METADATA));
+    let markerDirty = false;
+
+    const getEffectiveProviderForBase = (providerKey) => {
+      const row = selectMarker.get(providerKey);
+      if (row?.value) return String(row.value).trim().toLowerCase();
+      const spec = metadataMap.get(providerKey);
+      const envVal = spec?.env ? getEnvValue(spec.env, env) : undefined;
+      if (envVal) return String(envVal).trim().toLowerCase();
+      return String(spec?.default || 'openrouter')
+        .trim()
+        .toLowerCase();
+    };
+
+    for (const [key, spec] of metadataMap.entries()) {
+      if (!spec.env || seededKeys.has(key)) continue;
+
+      let envVal;
+      if (key === 'default_llm_api_base' || key === 'tailor_api_base') {
+        const providerKey = key === 'tailor_api_base' ? 'tailor_provider' : 'default_llm_provider';
+        const provider = getEffectiveProviderForBase(providerKey);
+        const candidates = Array.isArray(spec.env) ? spec.env : [spec.env];
+        const allowedCandidates = COMPATIBLE_OPENAI_BASE_PROVIDERS.has(provider)
+          ? candidates
+          : candidates.filter((k) => !OPENAI_BASE_ENV_KEYS.has(k));
+        envVal = getEnvValue(allowedCandidates, env);
+      } else {
+        envVal = getEnvValue(spec.env, env);
+      }
+
+      if (envVal !== undefined && envVal !== '') {
+        const res = insertIfMissing.run(key, String(envVal), now);
+        if (res.changes > 0) {
+          newlySeeded.push(key);
+        }
+      }
+      seededKeys.add(key);
+      markerDirty = true;
+    }
+
+    if (markerDirty) {
+      upsertMarker.run(ENV_SEEDED_KEYS_SETTING, JSON.stringify([...seededKeys]), now);
+    }
+  });
+
+  seedTx();
+  return newlySeeded;
+}
+
+/**
+ * Reads all effective settings from SQLite, falling back to code defaults.
+ * Precedence for an authenticated user: user_settings → system_settings (seeded from env on first boot) → default.
  * @param {import('better-sqlite3').Database} db
  * @param {object} [options]
  * @param {string} [options.userId] - authenticated user id to resolve per-user settings
  * @param {boolean} [options.maskSecrets=true]
- * @param {object} [options.env=process.env]
  * @returns {{ settings: Record<string, any>, meta: Record<string, any> }} Effective settings and provenance metadata.
  */
-export function getAllSettings(
-  db,
-  { userId = null, isAdmin = true, maskSecrets = true, env = process.env } = {}
-) {
+export function getAllSettings(db, { userId = null, isAdmin = true, maskSecrets = true } = {}) {
   const dbRows = db.prepare('SELECT key, value, updated_at FROM system_settings').all();
   const dbMap = new Map(dbRows.map((r) => [r.key, r]));
   const userSettings = getUserSettings(db, userId);
@@ -629,14 +718,8 @@ export function getAllSettings(
         updatedAt = userSettings.get(key).updated_at;
         source = 'user';
       } else {
-        const envVal = getEnvValue(spec.env, env);
-        if (envVal !== undefined && envVal !== '') {
-          rawVal = envVal;
-          source = 'env';
-        } else {
-          rawVal = spec.default;
-          source = 'default';
-        }
+        rawVal = spec.default;
+        source = 'default';
       }
     } else if (userSettings.has(key)) {
       rawVal = userSettings.get(key).value;
@@ -647,14 +730,8 @@ export function getAllSettings(
       updatedAt = dbMap.get(key).updated_at;
       source = 'system';
     } else {
-      const envVal = getEnvValue(spec.env, env);
-      if (envVal !== undefined && envVal !== '') {
-        rawVal = envVal;
-        source = 'env';
-      } else {
-        rawVal = spec.default;
-        source = 'default';
-      }
+      rawVal = spec.default;
+      source = 'default';
     }
 
     const coerced = coerceValue(rawVal, spec.type);
@@ -680,12 +757,12 @@ export function getAllSettings(
 
 /**
  * Resolves a single effective setting and the layer it came from.
- * Precedence: user_settings → system_settings → env → default.
+ * Precedence: user_settings → system_settings (seeded from env on first boot) → default.
  * Used by call sites that need to distinguish operator-trusted values from
  * user-supplied ones (e.g. SSRF strictness for api_base).
- * @returns {{ value: any, source: 'user'|'system'|'env'|'default' }}
+ * @returns {{ value: any, source: 'user'|'system'|'default' }}
  */
-export function getEffectiveSettingWithSource(db, key, { userId = null, env = process.env } = {}) {
+export function getEffectiveSettingWithSource(db, key, { userId = null } = {}) {
   const spec = SETTINGS_METADATA[key];
   if (!spec) return { value: undefined, source: 'default' };
 
@@ -714,12 +791,7 @@ export function getEffectiveSettingWithSource(db, key, { userId = null, env = pr
     }
   }
 
-  const envVal = getEnvValue(spec.env, env);
-  if (envVal !== undefined && envVal !== '') {
-    return { value: coerceValue(envVal, spec.type), source: 'env' };
-  }
-
-  return { value: spec.default, source: 'default' };
+  return { value: coerceValue(spec.default, spec.type), source: 'default' };
 }
 
 /**

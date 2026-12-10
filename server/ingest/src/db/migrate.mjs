@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { analyzeRepost, normalizeCompany } from '../jobs/detect-reposts.mjs';
 import { initConnectionsStore } from '../settings/connections-store.mjs';
+import { seedSystemSettingsFromEnv } from '../settings/settings.mjs';
 
 const SCHEMA_SQL = new URL('./schema.sql', import.meta.url);
 
@@ -54,7 +55,7 @@ export function backfillReposts(db) {
   return rows.length;
 }
 
-export function migrate(db) {
+export function migrate(db, env = process.env) {
   const sql = readFileSync(SCHEMA_SQL, 'utf8');
   db.exec(sql);
   try {
@@ -184,6 +185,7 @@ export function migrate(db) {
     }
   }
 
-  backfillReposts(db);
   initConnectionsStore(db);
+  seedSystemSettingsFromEnv(db, env);
+  backfillReposts(db);
 }

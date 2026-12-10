@@ -397,6 +397,17 @@ class WorkerDaemon:
         self.poll_interval = max(1.0, poll_interval_seconds)
         self.enabled = enabled
 
+        # Code defaults used when SQLite system_settings rows are cleared or absent.
+        # Avoid snapshotting env-derived startup values for threshold/enabled/poll_interval
+        # so clearing a setting in the UI reverts to the code default.
+        self._default_poll_interval = 10.0
+        self._default_enabled = True
+        self._default_threshold = 75
+        client = getattr(screener, "llm_client", None)
+        self._default_model = getattr(client, "model", None) if client else None
+        self._default_api_key = getattr(client, "api_key", None) if client else None
+        self._default_api_base = getattr(client, "api_base", None) if client else None
+
         self._lock = asyncio.Lock()
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -408,45 +419,75 @@ class WorkerDaemon:
     def is_running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def _sync_settings(self) -> None:
+    @staticmethod
+    def _parse_threshold(raw: Any, default: int) -> int:
+        if raw is None or str(raw).strip() == "":
+            return default
+        try:
+            thresh = int(raw)
+            return thresh if 0 <= thresh <= 100 else default
+        except (ValueError, TypeError):
+            return default
+
+    @staticmethod
+    def _parse_enabled(raw: Any, default: bool) -> bool:
+        if raw is None or str(raw).strip() == "":
+            return default
+        val = str(raw).strip().lower()
+        if val in ("true", "1", "yes"):
+            return True
+        if val in ("false", "0", "no"):
+            return False
+        return default
+
+    @staticmethod
+    def _parse_poll_interval(raw: Any, default: float) -> float:
+        if raw is None or str(raw).strip() == "":
+            return default
+        try:
+            interval = float(raw)
+            return interval if interval > 0 else default
+        except (ValueError, TypeError):
+            return default
+
+    def _sync_llm_client(self, settings: dict[str, str]) -> None:
+        client = getattr(self.screener, "llm_client", None)
+        if not (client and hasattr(client, "model")):
+            return
+        client.model = settings.get("scorer_model") or self._default_model
+        if hasattr(client, "api_key"):
+            client.api_key = settings.get("scorer_api_key") or self._default_api_key
+        if hasattr(client, "api_base"):
+            client.api_base = settings.get("scorer_api_base") or self._default_api_base
+
+    def _sync_settings(self) -> bool:
         """
         Dynamically synchronize threshold, model, and worker settings from SQLite system_settings.
+        Precedence: SQLite system_settings row -> code default.
+        Returns False if reading system_settings failed so the caller skips processing.
         """
         try:
-            settings = self.store.get_system_settings()
-            if not settings:
-                return
+            if hasattr(self.store, "has_table") and not self.store.has_table("system_settings"):
+                return True
+            settings = self.store.get_system_settings(strict=True)
+        except Exception as e:
+            logger.warning("Failed to read system_settings in WorkerDaemon: %s", e)
+            return False
 
-            if "scorer_threshold" in settings:
-                try:
-                    thresh = int(settings["scorer_threshold"])
-                    if 0 <= thresh <= 100:
-                        self.store.threshold = thresh
-                except (ValueError, TypeError):
-                    pass
-
-            if "worker_enabled" in settings:
-                val = str(settings["worker_enabled"]).strip().lower()
-                self.enabled = val in ("true", "1", "yes")
-
-            if "worker_poll_interval_seconds" in settings:
-                try:
-                    interval = float(settings["worker_poll_interval_seconds"])
-                    if interval > 0:
-                        self.poll_interval = interval
-                except (ValueError, TypeError):
-                    pass
-
-            client = getattr(self.screener, "llm_client", None)
-            if client and hasattr(client, "model"):
-                if settings.get("scorer_model"):
-                    client.model = settings["scorer_model"]
-                if settings.get("scorer_api_key"):
-                    client.api_key = settings["scorer_api_key"]
-                if settings.get("scorer_api_base"):
-                    client.api_base = settings["scorer_api_base"]
+        try:
+            self.store.threshold = self._parse_threshold(
+                settings.get("scorer_threshold"), self._default_threshold
+            )
+            self.enabled = self._parse_enabled(
+                settings.get("worker_enabled"), self._default_enabled
+            )
+            self.poll_interval = self._parse_poll_interval(
+                settings.get("worker_poll_interval_seconds"), self._default_poll_interval
+            )
+            self._sync_llm_client(settings)
         except Exception as e:
             logger.warning("Failed to sync dynamic settings in WorkerDaemon: %s", e)
+        return True
 
     async def tick(self) -> dict[str, Any]:
         """
@@ -459,7 +500,8 @@ class WorkerDaemon:
         async with self._lock:
             self._in_flight = True
             try:
-                self._sync_settings()
+                if not self._sync_settings():
+                    return {"ok": False, "status": "settings_read_error"}
                 if not self.enabled:
                     return {"ok": True, "status": "disabled"}
                 result = await process_unscored_jobs(

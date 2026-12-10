@@ -81,9 +81,10 @@ class JobStore:
     def has_jobs_table(self) -> bool:
         return self.has_table("jobs")
 
-    def get_system_settings(self) -> dict[str, str]:
+    def get_system_settings(self, strict: bool = False) -> dict[str, str]:
         """
         Loads all key-value pairs from system_settings table if present.
+        When strict=True, database read errors propagate instead of returning {}.
         """
         try:
             cursor = self.conn.execute(
@@ -94,6 +95,8 @@ class JobStore:
             rows = self.conn.execute("SELECT key, value FROM system_settings").fetchall()
             return {row["key"]: row["value"] for row in rows}
         except Exception:
+            if strict:
+                raise
             return {}
 
     def get_effective_setting(self, key: str, default: Any = None) -> Any:
