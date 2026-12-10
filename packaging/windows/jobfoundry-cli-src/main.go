@@ -1,7 +1,7 @@
 // Command jobfoundry is the Windows control-CLI shim for the JobFoundry MSIX
 // package. The MSIX payload is read-only and the control script ships at
 // usr\share\jobfoundry\windows\jobfoundry.ps1, so this tiny executable (sitting
-// at the package root next to JobFoundry.exe) locates that script and forwards
+// at the package root next to JobFoundryLauncher.exe) locates that script and forwards
 // the user's arguments to an elevated-free PowerShell invocation:
 //
 //	jobfoundry status | start | stop | restart | logs [service] | open
