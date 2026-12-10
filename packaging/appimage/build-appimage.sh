@@ -335,9 +335,31 @@ if [ ! -x "$APPIMAGETOOL" ]; then
 fi
 export ARCH
 export APPIMAGE_EXTRACT_AND_RUN=1
-(cd "$BUILD_DIR" && "$APPIMAGETOOL" "$(basename "$APPDIR")" "$OUTPUT_DIR/$APPIMAGE_NAME")
+APPIMAGETOOL_ARGS=()
+if command -v zsyncmake >/dev/null 2>&1; then
+  UPDATE_INFO="gh-releases-zsync|Covai-Labs|JobFoundry|latest|JobFoundry-*-${ARCH}.AppImage.zsync"
+  echo "[appimage] embedding update info: $UPDATE_INFO"
+  APPIMAGETOOL_ARGS+=(-u "$UPDATE_INFO")
+elif [ -n "${CI:-}" ]; then
+  echo "[appimage] ERROR: zsyncmake is required in CI to embed AppImage update info" >&2
+  exit 1
+else
+  echo "[appimage] WARN: zsyncmake not found; building without AppImage update info / .zsync" >&2
+fi
+(cd "$BUILD_DIR" && "$APPIMAGETOOL" "${APPIMAGETOOL_ARGS[@]}" "$(basename "$APPDIR")" "$OUTPUT_DIR/$APPIMAGE_NAME")
+
+if [ "${#APPIMAGETOOL_ARGS[@]}" -gt 0 ]; then
+  ZSYNC_NAME="${APPIMAGE_NAME}.zsync"
+  if [ ! -f "$OUTPUT_DIR/$ZSYNC_NAME" ] && [ -f "$BUILD_DIR/$ZSYNC_NAME" ]; then
+    mv "$BUILD_DIR/$ZSYNC_NAME" "$OUTPUT_DIR/$ZSYNC_NAME"
+  fi
+  if [ ! -f "$OUTPUT_DIR/$ZSYNC_NAME" ]; then
+    echo "[appimage] ERROR: expected zsync sidecar not found at $OUTPUT_DIR/$ZSYNC_NAME" >&2
+    exit 1
+  fi
+fi
 
 echo ""
 echo "[appimage] done."
 du -sh "$APPDIR" | sed 's/^/[appimage] AppDir size: /'
-ls -lh "$OUTPUT_DIR/$APPIMAGE_NAME"
+ls -lh "$OUTPUT_DIR/$APPIMAGE_NAME"*

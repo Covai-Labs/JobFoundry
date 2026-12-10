@@ -24,7 +24,8 @@ jobs:
 
       - name: Install build prerequisites
         run: |
-          dnf -q -y install appstream file unzip xz libatomic nspr nss nss-util cairo pango atk at-spi2-atk \
+          dnf -q -y install epel-release
+          dnf -q -y install appstream file unzip xz zsync libatomic nspr nss nss-util cairo pango atk at-spi2-atk \
             cups-libs libdrm mesa-libgbm alsa-lib libX11 libXcomposite libXdamage \
             libXext libXfixes libXrandr libxshmfence libxkbcommon
 
@@ -35,13 +36,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: jobfoundry-appimage
-          path: build/appimage/output/*.AppImage
+          path: build/appimage/output/*.AppImage*
 
       - name: Attach AppImage to Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: build/appimage/output/*.AppImage
+          files: build/appimage/output/*.AppImage*
 
   build-macos-tarballs:
     runs-on: macos-latest
@@ -286,6 +287,6 @@ jobs:
           shopt -s nullglob
           (
             cd dist-openforge
-            sha256sum *.AppImage *.tar.gz *.msix > SHA256SUMS-server.txt
+            sha256sum *.AppImage *.AppImage.zsync *.tar.gz *.msix > SHA256SUMS-server.txt
           )
           python3 .github/scripts/publish-openforge-frs.py dist-openforge/*
