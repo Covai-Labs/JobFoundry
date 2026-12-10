@@ -7,21 +7,20 @@
     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
     IgnorableNamespaces="uap uap3 desktop rescap">
 
-  <Identity Name="JobFoundry"
+  <Identity Name="Covai.JobFoundry"
             Publisher="__PUBLISHER__"
             Version="__VERSION__.0"
             ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>JobFoundry</DisplayName>
-    <PublisherDisplayName>JobFoundry</PublisherDisplayName>
+    <PublisherDisplayName>Covai</PublisherDisplayName>
     <Logo>assets\StoreLogo.png</Logo>
     <Description>Run the JobFoundry job-hunting stack locally on Windows.</Description>
   </Properties>
 
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
-    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>

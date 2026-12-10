@@ -158,6 +158,7 @@ jobs:
           if (-not (Test-Path $signtool)) { throw "signtool not found: $signtool" }
 
           [xml]$manifest = Get-Content .\payload\AppxManifest.xml
+          $publisher = $manifest.Package.Identity.Publisher
           $ver = $manifest.Package.Identity.Version
           $ver = $ver -replace '\.0$', ''
 
@@ -170,11 +171,14 @@ jobs:
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:MSIX_SIGNING_PFX))
             $sec = ConvertTo-SecureString $env:MSIX_SIGNING_PFX_PASSWORD -Force -AsPlainText
             $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $sec
+            if ($cert.Subject -ne $publisher) {
+              throw "MSIX_SIGNING_PFX subject '$($cert.Subject)' does not match AppxManifest publisher '$publisher'"
+            }
             $pfxPassword = $env:MSIX_SIGNING_PFX_PASSWORD
             Write-Host "[jobfoundry] signed with persistent certificate: $($cert.Subject)"
           } else {
             $cert = New-SelfSignedCertificate -Type CodeSigningCert `
-              -Subject 'CN=JobFoundry' -CertStoreLocation Cert:\CurrentUser\My `
+              -Subject $publisher -CertStoreLocation Cert:\CurrentUser\My `
               -KeyExportPolicy Exportable -KeyUsage DigitalSignature `
               -KeyAlgorithm RSA -KeyLength 2048 -NotAfter (Get-Date).AddYears(3)
             $sec = ConvertTo-SecureString $pfxPassword -Force -AsPlainText
