@@ -150,7 +150,7 @@ UV_BIN="$WORK/uv-x86_64-unknown-linux-gnu/uv"
 # --- Python 3.14 (win-x64 install_only, SHA256SUMS-verified) ----------------
 PYBS_RELEASE="$(curl -fsSL --retry 5 --retry-delay 5 https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)"
 PYBS_TAG="$(echo "$PYBS_RELEASE" | pyjson "print(data['tag_name'])")"
-PY_TGZ="$(echo "$PYBS_RELEASE" | pyjson "print([a['name'] for a in data['assets'] if a['name'].startswith('cpython-${PYTHON_SERIES}.') and 'x86_64-pc-windows-msvc' in a['name'] and a['name'].endswith('install_only.tar.gz')][0])")"
+PY_TGZ="$(echo "$PYBS_RELEASE" | pyjson "print([a['name'] for a in data['assets'] if a['name'].startswith('cpython-${PYTHON_SERIES}.') and a['name'].endswith('x86_64-pc-windows-msvc-install_only.tar.gz')][0])")"
 echo "[windows] python-build-standalone: $PY_TGZ"
 download "https://github.com/astral-sh/python-build-standalone/releases/download/${PYBS_TAG}/${PY_TGZ}" "$WORK/$PY_TGZ"
 download "https://github.com/astral-sh/python-build-standalone/releases/download/${PYBS_TAG}/SHA256SUMS" "$WORK/PYBS_SHA256SUMS"
