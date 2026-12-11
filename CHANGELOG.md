@@ -4,6 +4,15 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.15.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.0...v0.15.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** update all dependencies ([#285](https://github.com/Covai-Labs/JobFoundry/issues/285)) ([ea547f8](https://github.com/Covai-Labs/JobFoundry/commit/ea547f89e7717e617fa834bf11e7f85801976758))
+* **windows:** align MSIX identity with Microsoft Store Partner Center ([#283](https://github.com/Covai-Labs/JobFoundry/issues/283)) ([698c1ba](https://github.com/Covai-Labs/JobFoundry/commit/698c1ba67272e895d678af858644a8015e00ec5c))
+* **windows:** rename MSIX launcher binary to JobFoundryLauncher.exe ([#290](https://github.com/Covai-Labs/JobFoundry/issues/290)) ([7889565](https://github.com/Covai-Labs/JobFoundry/commit/78895658ec1d2696f75367bda1540a383caa5dde))
+
 ## [0.15.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.14.1...v0.15.0) (2026-12-08)
 
 
