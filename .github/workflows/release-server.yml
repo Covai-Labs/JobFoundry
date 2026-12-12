@@ -290,3 +290,60 @@ jobs:
             sha256sum *.AppImage *.AppImage.zsync *.tar.gz *.msix > SHA256SUMS-server.txt
           )
           python3 .github/scripts/publish-openforge-frs.py dist-openforge/*
+
+  publish-microsoft-store:
+    name: Publish MSIX to Microsoft Store
+    needs: package-windows-msix
+    runs-on: windows-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Check Microsoft Store credentials
+        id: creds
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          $configured = (
+            -not [string]::IsNullOrWhiteSpace($env:MSSTORE_TENANT_ID) -and
+            -not [string]::IsNullOrWhiteSpace($env:MSSTORE_SELLER_ID) -and
+            -not [string]::IsNullOrWhiteSpace($env:MSSTORE_CLIENT_ID) -and
+            -not [string]::IsNullOrWhiteSpace($env:MSSTORE_CLIENT_SECRET)
+          )
+          if (-not $configured) {
+            Write-Host "Skipping Microsoft Store publish: set MSSTORE_TENANT_ID, MSSTORE_SELLER_ID, MSSTORE_CLIENT_ID, and MSSTORE_CLIENT_SECRET in repository secrets to enable."
+          }
+          "configured=$configured" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Download Windows MSIX artifact
+        if: steps.creds.outputs.configured == 'True'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: jobfoundry-windows-msix
+          path: msix-dist
+
+      - name: Set up MSStore CLI
+        if: steps.creds.outputs.configured == 'True'
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+
+      - name: Publish MSIX to Microsoft Store
+        if: steps.creds.outputs.configured == 'True'
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          msstore reconfigure `
+            --tenantId $env:MSSTORE_TENANT_ID `
+            --sellerId $env:MSSTORE_SELLER_ID `
+            --clientId $env:MSSTORE_CLIENT_ID `
+            --clientSecret $env:MSSTORE_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed (exit $LASTEXITCODE)" }
+
+          msstore publish .\msix-dist --inputDirectory .\msix-dist --appId 9MTQBBSN2HNJ
+          if ($LASTEXITCODE -ne 0) { throw "msstore publish failed (exit $LASTEXITCODE)" }
