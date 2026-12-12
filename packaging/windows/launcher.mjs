@@ -330,8 +330,8 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 async function main() {
   try {
     await Promise.all([
-      waitForPort('tailor', TAILOR_PORT, 180),
-      waitForPort('scorer', SCORER_PORT, 180),
+      waitForPort('tailor', TAILOR_PORT, 360),
+      waitForPort('scorer', SCORER_PORT, 360),
     ]);
     await waitForPort('ingest', INGEST_PORT, 60);
 
