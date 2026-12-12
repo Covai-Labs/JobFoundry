@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import base64
 import hashlib
 import json
 import shutil
@@ -196,23 +198,31 @@ async def tailor_resume(
             "enable_final_check": payload.enable_final_check,
         },
     ) as trace_ctx:
-        result = await container.orchestrator.run(
-            resume=payload.resume,
-            job_description=payload.job_description,
-            theme=theme,
-            sections=payload.sections,
-            model=payload.model,
-            api_key=payload.api_key,
-            api_base=payload.api_base,
-            style=payload.style,
-            custom_instructions=payload.custom_instructions,
-            pipeline_mode=payload.pipeline_mode,
-            enable_final_check=payload.enable_final_check,
-            final_check_model=payload.final_check_model,
-            prompt_templates=payload.prompt_templates,
-        )
-        trace_ctx.set_output({"theme": result.theme, "has_pdf": bool(result.pdf_base64)})
-    return TailorResponse(resume=result.resume, pdf_base64=result.pdf_base64, theme=result.theme, plain_text=result.plain_text)
+        with tempfile.TemporaryDirectory() as output_dir:
+            result = await container.orchestrator.run(
+                output_dir=Path(output_dir),
+                resume=payload.resume,
+                job_description=payload.job_description,
+                theme=theme,
+                sections=payload.sections,
+                model=payload.model,
+                api_key=payload.api_key,
+                api_base=payload.api_base,
+                style=payload.style,
+                custom_instructions=payload.custom_instructions,
+                pipeline_mode=payload.pipeline_mode,
+                enable_final_check=payload.enable_final_check,
+                final_check_model=payload.final_check_model,
+                prompt_templates=payload.prompt_templates,
+            )
+            pdf = await asyncio.to_thread(Path(result.pdf_path).read_bytes)
+        trace_ctx.set_output({"theme": result.theme, "has_pdf": bool(pdf)})
+    return TailorResponse(
+        resume=result.resume,
+        pdf_base64=base64.b64encode(pdf).decode("ascii"),
+        theme=result.theme,
+        plain_text=result.plain_text,
+    )
 
 
 @router.post(

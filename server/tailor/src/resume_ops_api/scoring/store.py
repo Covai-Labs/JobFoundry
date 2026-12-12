@@ -1,69 +1,57 @@
+import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 import sqlite3
 import time
-from typing import Any
-from src.llm import ScoreResult
+from typing import Any, ParamSpec, TypeVar
+from resume_ops_api.scoring.llm import ScoreResult
+
+
+P = ParamSpec("P")
+T = TypeVar("T")
 
 
 class JobStore:
-    def __init__(self, db_path: str = ":memory:", threshold: int = 75):
+    def __init__(
+        self, db_path: str = ":memory:", threshold: int = 75, *, require_existing: bool = False
+    ):
         self.db_path = db_path
         self.threshold = threshold
-        if db_path != ":memory:":
-            try:
-                p = Path(db_path)
-                if p.parent and str(p.parent) != ".":
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                self.conn = sqlite3.connect(db_path, check_same_thread=False)
-            except (sqlite3.OperationalError, PermissionError, OSError):
-                fallback_path = "./data/jobfoundry.db"
-                try:
-                    Path("./data").mkdir(parents=True, exist_ok=True)
-                    self.conn = sqlite3.connect(fallback_path, check_same_thread=False)
-                    self.db_path = fallback_path
-                except Exception:
-                    self.conn = sqlite3.connect(":memory:", check_same_thread=False)
-                    self.db_path = ":memory:"
-        else:
-            self.conn = sqlite3.connect(":memory:", check_same_thread=False)
+        self.require_existing = require_existing
+        self._connection: sqlite3.Connection | None = None
+        self._lock = asyncio.Lock()
 
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA busy_timeout = 10000")
-        if self.db_path != ":memory:":
-            try:
-                self.conn.execute("PRAGMA journal_mode = WAL")
-                self.conn.execute("PRAGMA synchronous = NORMAL")
-            except Exception:
-                pass
-        self._ensure_migrations()
-
-    def _ensure_migrations(self) -> None:
-        # Keep in sync with the shared schema in server/ingest/src/db/schema.sql:
-        # user_settings must cascade with the users row so a deleted/re-created
-        # user id can never resurrect stale (potentially secret) settings.
-        self.conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_settings (
-              user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-              key TEXT NOT NULL,
-              value TEXT NOT NULL,
-              updated_at INTEGER NOT NULL,
-              PRIMARY KEY (user_id, key)
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._connection is None:
+            path = self.db_path
+            if self.require_existing:
+                path = Path(path).resolve().as_uri() + "?mode=rw"
+            conn = sqlite3.connect(
+                path, uri=self.require_existing, check_same_thread=False, timeout=10
             )
-            """
-        )
-        self.conn.commit()
-        try:
-            self.conn.execute("ALTER TABLE jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
-            self.conn.commit()
-        except sqlite3.OperationalError:
-            pass
-        try:
-            self.conn.execute("ALTER TABLE user_jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
-            self.conn.commit()
-        except sqlite3.OperationalError:
-            pass
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA foreign_keys = ON")
+                if self.db_path != ":memory:":
+                    conn.execute("PRAGMA synchronous = NORMAL")
+            except BaseException:
+                conn.close()
+                raise
+            self._connection = conn
+        return self._connection
+
+    async def run(self, operation: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> T:
+        """Run SQLite work off the event loop, serializing connection access."""
+        async with self._lock:
+            task = asyncio.create_task(asyncio.to_thread(operation, *args, **kwargs))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # Wait for SQLite to finish before releasing the connection.
+                await asyncio.gather(task, return_exceptions=True)
+                raise
 
     def init_schema(self, schema_sql: str) -> None:
         self.conn.executescript(schema_sql)
@@ -383,7 +371,7 @@ class JobStore:
     def reset_in_flight_jobs(self) -> int:
         """
         Self-healing on daemon startup: reset any stuck in-flight states
-        (scoring/tailoring) back to new or ready_for_tailoring.
+        (scoring/tailoring) back to new for a fresh scoring pass.
 
         Best-effort: on a not-yet-migrated database (e.g. the scorer starting
         before the shared schema is created) missing tables are a no-op.
@@ -394,11 +382,7 @@ class JobStore:
             cur = self.conn.execute(
                 """
                 UPDATE user_jobs
-                SET status = CASE 
-                    WHEN fit_score IS NULL THEN 'new'
-                    ELSE 'new'
-                END,
-                updated_at = ?
+                SET status = 'new', fit_score = NULL, updated_at = ?
                 WHERE status IN ('scoring', 'tailoring')
                 """,
                 (now,),
@@ -409,7 +393,7 @@ class JobStore:
             cur2 = self.conn.execute(
                 """
                 UPDATE jobs
-                SET status = 'new', updated_at = ?
+                SET status = 'new', fit_score = NULL, updated_at = ?
                 WHERE status IN ('scoring', 'tailoring')
                 """,
                 (now,),
@@ -505,13 +489,13 @@ class JobStore:
         row = cursor.fetchone()
         return dict(row) if row else {}
 
-    def score_user_job(self, user_job_id: str, result: ScoreResult) -> dict[str, Any]:
+    def score_user_job(self, user_job_id: str, result: ScoreResult, *, tailor: bool = False) -> dict[str, Any]:
         now = int(time.time() * 1000)
         is_valid = getattr(result, "is_valid_job", True)
         if not is_valid:
             status = "invalid_job"
         elif result.score >= self.threshold:
-            status = "new"
+            status = "tailoring" if tailor else "new"
         else:
             status = "rejected_by_score"
 
@@ -539,11 +523,11 @@ class JobStore:
             SET fit_score = ?,
                 fit_notes = ?,
                 status = ?,
-                attempt_count = 0,
+                attempt_count = CASE WHEN ? = 'tailoring' THEN attempt_count ELSE 0 END,
                 updated_at = ?
             WHERE id = ?
             """,
-            (result.score if is_valid else None, fit_notes, status, now, user_job_id),
+            (result.score if is_valid else None, fit_notes, status, status, now, user_job_id),
         )
         self.conn.commit()
 
@@ -595,13 +579,13 @@ class JobStore:
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
 
-    def score_job(self, job_id: str, result: ScoreResult) -> dict[str, Any]:
+    def score_job(self, job_id: str, result: ScoreResult, *, tailor: bool = False) -> dict[str, Any]:
         now = int(time.time() * 1000)
         is_valid = getattr(result, "is_valid_job", True)
         if not is_valid:
             status = "invalid_job"
         elif result.score >= self.threshold:
-            status = "new"
+            status = "tailoring" if tailor else "new"
         else:
             status = "rejected_by_score"
 
@@ -613,8 +597,10 @@ class JobStore:
             "is_truncated": getattr(result, "is_truncated", False),
         })
 
-        updates = ["fit_score = ?", "fit_notes = ?", "status = ?", "attempt_count = 0", "updated_at = ?"]
+        updates = ["fit_score = ?", "fit_notes = ?", "status = ?", "updated_at = ?"]
         params = [result.score if is_valid else None, fit_notes, status, now]
+        if status != "tailoring":
+            updates.append("attempt_count = 0")
 
         if getattr(result, "clean_description", None) and result.clean_description.strip():
             updates.append("description = ?")
@@ -693,4 +679,6 @@ class JobStore:
             raise
 
     def close(self) -> None:
-        self.conn.close()
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None

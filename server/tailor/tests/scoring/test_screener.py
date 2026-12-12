@@ -2,8 +2,8 @@ import json
 import os
 from pathlib import Path
 import pytest
-from src.llm import StubLLM, LiteLLMClient, ScoreResult
-from src.screener import Screener
+from resume_ops_api.scoring.llm import StubLLM, LiteLLMClient, ScoreResult
+from resume_ops_api.scoring.screener import Screener
 
 
 GOLDEN_DIR = Path(__file__).parent / "golden"

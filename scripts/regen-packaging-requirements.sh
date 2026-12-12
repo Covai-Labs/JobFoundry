@@ -3,7 +3,7 @@
 #
 # These files are compiled lockfiles, not hand-edited manifests: the AppImage
 # and Windows builds install from them, so the pins are what actually ships.
-# Regenerate after touching server/{scorer,tailor}/pyproject.toml, or let
+# Regenerate after touching server/tailor/pyproject.toml, or let
 # Renovate do it (its pip-compile manager re-runs the command in the header).
 #
 # Two non-obvious details about the command recorded in the header:
@@ -30,9 +30,8 @@ PYTHON_VERSION=3.14
 # CI pins this version and compares the regenerated files byte-for-byte, so a
 # different resolver locally shows up as spurious drift. Keep in sync with the
 # `python` job in .github/workflows/ci.yml.
-UV_VERSION=0.13.8
+UV_VERSION=0.13.15
 SOURCES=(
-  "server/scorer/pyproject.toml:packaging/python/scorer-requirements.txt"
   "server/tailor/pyproject.toml:packaging/python/tailor-requirements.txt"
 )
 

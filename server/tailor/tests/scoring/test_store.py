@@ -2,8 +2,8 @@ import json
 import sqlite3
 import time
 import pytest
-from src.llm import ScoreResult
-from src.store import JobStore
+from resume_ops_api.scoring.llm import ScoreResult
+from resume_ops_api.scoring.store import JobStore
 
 
 SCHEMA_SQL = """
@@ -189,6 +189,9 @@ def test_score_job_marks_invalid_job_when_not_real_posting(in_memory_store: JobS
 
 def test_get_user_effective_llm_with_named_connections(in_memory_store: JobStore):
     now = int(time.time() * 1000)
+    in_memory_store.conn.execute(
+        "CREATE TABLE user_settings (user_id TEXT, key TEXT, value TEXT, updated_at INTEGER)"
+    )
     in_memory_store.conn.execute(
         """
         CREATE TABLE IF NOT EXISTS connections (

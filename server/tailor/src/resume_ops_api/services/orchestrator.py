@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import uuid
 from pathlib import Path
 
@@ -12,10 +11,9 @@ from resume_ops_api.services.schema import ResumeSchemaValidator
 
 
 class TailorOrchestrator:
-    def __init__(self, *, graph: ResumeGraph, validator: ResumeSchemaValidator, jobs_dir: Path) -> None:
+    def __init__(self, *, graph: ResumeGraph, validator: ResumeSchemaValidator) -> None:
         self.graph = graph
         self.validator = validator
-        self.jobs_dir = jobs_dir
 
     async def run(
         self,
@@ -23,6 +21,7 @@ class TailorOrchestrator:
         resume: dict,
         job_description: str,
         theme: str,
+        output_dir: Path,
         sections: list[str] | None = None,
         model: str | None = None,
         api_key: str | None = None,
@@ -36,8 +35,6 @@ class TailorOrchestrator:
     ) -> TailorResult:
         self.validator.validate(resume, context="input resume")
         job_id = uuid.uuid4().hex
-        output_dir = self.jobs_dir / job_id
-        output_dir.mkdir(parents=True, exist_ok=True)
         state: ResumeGraphState = {
             "original_resume": resume,
             "job_description": job_description,
@@ -66,16 +63,10 @@ class TailorOrchestrator:
             state["prompt_templates"] = prompt_templates
         final_state = await self.graph.run(state)
         pdf_path = final_state["pdf_path"]
-        pdf_base64 = await self.encode_pdf(pdf_path)
         plain_text = json_to_ats_text(final_state["final_resume"])
         return TailorResult(
             resume=final_state["final_resume"],
             pdf_path=pdf_path,
-            pdf_base64=pdf_base64,
             theme=theme,
             plain_text=plain_text,
         )
-
-    async def encode_pdf(self, pdf_path: str) -> str:
-        return base64.b64encode(Path(pdf_path).read_bytes()).decode("ascii")
-

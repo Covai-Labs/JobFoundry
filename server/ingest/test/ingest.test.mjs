@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { openDb } from '../src/db/index.mjs';
 import { buildApp } from '../src/app.mjs';
 import { loadConfig } from '../src/config.mjs';
@@ -382,7 +383,21 @@ test('POST /api/v1/jobs/:id/sanitize sanitizes title and description', async () 
   await app.close();
 });
 
-test('POST /api/v1/jobs/:id/score resets scoring status and triggers worker', async () => {
+test('POST /api/v1/jobs/:id/score resets scoring status and triggers worker', async (t) => {
+  const calls = [];
+  const server = createServer((request, response) => {
+    calls.push([request.method, request.url]);
+    response.writeHead(204).end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const previousTailorPort = process.env.TAILOR_PORT;
+  process.env.TAILOR_PORT = String(server.address().port);
+  t.after(async () => {
+    if (previousTailorPort === undefined) delete process.env.TAILOR_PORT;
+    else process.env.TAILOR_PORT = previousTailorPort;
+    await new Promise((resolve) => server.close(resolve));
+  });
+
   const db = openDb({ path: ':memory:' });
   const app = buildApp({ db, apiKeys: ['testkey'] });
 
@@ -422,6 +437,11 @@ test('POST /api/v1/jobs/:id/score resets scoring status and triggers worker', as
   });
   assert.equal(resAlias.statusCode, 200);
   assert.equal(resAlias.json().ok, true);
+
+  assert.deepEqual(calls, [
+    ['POST', '/api/v1/worker/tick'],
+    ['POST', '/api/v1/worker/tick'],
+  ]);
 
   await app.close();
 });

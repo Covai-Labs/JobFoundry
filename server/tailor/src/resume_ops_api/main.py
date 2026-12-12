@@ -4,9 +4,14 @@ import logging
 import uvicorn
 
 from resume_ops_api.api.app import create_app
+from resume_ops_api.scoring.config import load_config
 from resume_ops_api.core.config import get_settings
 
 logger = logging.getLogger("resume-ops-api")
+
+
+def create_worker_app():
+    return create_app(get_settings(), scorer=load_config())
 
 
 def run() -> None:
@@ -17,9 +22,10 @@ def run() -> None:
             "per-request credentials or settings configured in the UI."
         )
     uvicorn.run(
-        "resume_ops_api.main:create_app",
+        "resume_ops_api.main:create_worker_app",
         factory=True,
         host=settings.host,
         port=settings.port,
         reload=False,
+        workers=1,
     )

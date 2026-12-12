@@ -2,12 +2,11 @@ import asyncio
 import time
 import pytest
 from fastapi.testclient import TestClient
-from src.app import create_app
-from src.config import ScorerConfig
-from src.llm import StubLLM, ScoreResult
-from src.screener import Screener
-from src.store import JobStore
-from src.worker import WorkerDaemon
+from resume_ops_api.api.app import create_app
+from resume_ops_api.scoring.llm import StubLLM, ScoreResult
+from resume_ops_api.scoring.screener import Screener
+from resume_ops_api.scoring.store import JobStore
+from resume_ops_api.scoring.worker import WorkerDaemon
 
 
 SCHEMA_SQL = """
@@ -174,17 +173,17 @@ async def test_worker_daemon_self_heals_on_startup(store: JobStore, screener: Sc
         (now, now, now),
     )
     store.conn.execute(
-        "INSERT INTO user_jobs VALUES ('uj1', 'u1', 'j1', NULL, NULL, 'scoring', NULL, 0, ?, ?)",
+        "INSERT INTO user_jobs VALUES ('uj1', 'u1', 'j1', 90, NULL, 'tailoring', NULL, 0, ?, ?)",
         (now, now),
     )
     store.conn.commit()
 
     daemon = WorkerDaemon(store=store, screener=screener, enabled=True)
-    daemon.start()
-    await daemon.stop()
+    await daemon.tick()
 
-    row = store.conn.execute("SELECT status FROM user_jobs WHERE id='uj1'").fetchone()
+    row = store.conn.execute("SELECT status, fit_score FROM user_jobs WHERE id='uj1'").fetchone()
     assert row["status"] == "new"
+    assert row["fit_score"] is None
 
 
 @pytest.mark.asyncio
@@ -304,16 +303,9 @@ def test_reset_in_flight_jobs_on_unmigrated_db_is_noop():
     assert store.reset_in_flight_jobs() == 0
 
 
-def test_api_worker_endpoints():
-    config = ScorerConfig(db_path=":memory:", worker_enabled=False)
-    app = create_app(llm_client=StubLLM(), config=config)
-    with TestClient(app) as client:
-        res = client.get("/api/v1/worker/status")
-        assert res.status_code == 200
-        data = res.json()
-        assert "running" in data
-        assert "in_flight" in data
-
+def test_api_worker_tick(store: JobStore, screener: Screener):
+    worker = WorkerDaemon(store=store, screener=screener, enabled=False)
+    with TestClient(create_app(worker=worker)) as client:
         tick_res = client.post("/api/v1/worker/tick")
         assert tick_res.status_code == 200
         assert tick_res.json()["ok"] is True

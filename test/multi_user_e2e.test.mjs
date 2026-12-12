@@ -9,7 +9,7 @@ import { buildApp } from '../server/ingest/src/app.mjs';
 import { sendJobs } from '../extension/src/shared/ingest-client.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const SCORER_DIR = resolve(ROOT, 'server/scorer');
+const WORKER_DIR = resolve(ROOT, 'server/tailor');
 
 const BACKEND_JOB = {
   title: 'Staff Distributed Systems Engineer',
@@ -133,13 +133,11 @@ test('Multi-User End-to-End: Register → Upload JSON Resume → Multi-User Inge
   // Step 4: Run Scorer + Tailoring worker on the multi-user DB
   const pythonScript = `
 import asyncio
-import base64
-from src.store import JobStore
-from src.screener import Screener
-from src.llm import LLMClient, ScoreResult
-from src.artifacts import ArtifactManager
-from src.tailor_bridge import TailorBridge, TailorResult
-from src.worker import process_unscored_jobs
+from resume_ops_api.scoring.store import JobStore
+from resume_ops_api.scoring.screener import Screener
+from resume_ops_api.scoring.llm import LLMClient, ScoreResult
+from tests.scoring.fakes import fake_scoring_tailor
+from resume_ops_api.scoring.worker import process_unscored_jobs
 
 class E2ELLM(LLMClient):
     async def score(self, job: dict, resume: dict, llm_settings: dict | None = None) -> ScoreResult:
@@ -152,38 +150,16 @@ class E2ELLM(LLMClient):
         else:
             return ScoreResult(score=35, reasoning="Mismatch in tech stack", matching_skills=[], missing_skills=["Required skill"])
 
-class MockTailorBridge(TailorBridge):
-    async def tailor(
-        self,
-        job,
-        master_resume,
-        theme="jsonresume-theme-folio",
-        model=None,
-        api_key=None,
-        api_base=None,
-        **kwargs,
-    ):
-        sample_pdf = b"%PDF-1.4 Tailored Resume for " + master_resume["basics"]["name"].encode()
-        return TailorResult(
-            resume=master_resume,
-            pdf_base64=base64.b64encode(sample_pdf).decode('utf-8'),
-            theme=theme,
-            plain_text="ATS Plain Text for " + master_resume["basics"]["name"],
-            status="completed",
-        )
-
 async def main():
     store = JobStore(db_path="${dbPath}", threshold=75)
     llm = E2ELLM()
     screener = Screener(llm_client=llm)
-    artifacts = ArtifactManager(base_dir="${artifactsDir}")
-    tailor = MockTailorBridge(base_url="http://mock-tailor")
+    tailor = fake_scoring_tailor("${artifactsDir}")
 
     summary = await process_unscored_jobs(
         store=store,
         screener=screener,
-        tailor_bridge=tailor,
-        artifact_manager=artifacts,
+        tailor=tailor,
     )
     print("PROCESSED:", summary["processed"])
     print("TAILORED:", summary["tailored"])
@@ -192,7 +168,7 @@ asyncio.run(main())
 `;
 
   const workerOutput = execFileSync('uv', ['run', 'python', '-c', pythonScript], {
-    cwd: SCORER_DIR,
+    cwd: WORKER_DIR,
     encoding: 'utf8',
   });
   assert.match(workerOutput, /PROCESSED: 3/);

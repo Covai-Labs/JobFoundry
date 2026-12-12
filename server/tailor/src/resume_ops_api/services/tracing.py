@@ -286,6 +286,52 @@ class TraceContext:
                 logger.warning("Tracing finish failed (%s): %s", type(backend).__name__, exc)
 
 
+def _is_truthy(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def build_trace_config_from_settings(system_settings: dict[str, str] | None = None) -> dict[str, Any] | None:
+    s = system_settings or {}
+    cfg: dict[str, Any] = {}
+
+    opik_key = s.get("opik_api_key") or os.getenv("OPIK_API_KEY")
+    opik_url = s.get("opik_url_override") or os.getenv("OPIK_URL_OVERRIDE")
+    opik_enabled = _is_truthy(s["opik_enabled"]) if "opik_enabled" in s else bool(opik_key or opik_url)
+    if opik_enabled and (opik_key or opik_url):
+        cfg["opik"] = {
+            "enabled": True,
+            "api_key": opik_key,
+            "project_name": s.get("opik_project_name") or os.getenv("OPIK_PROJECT_NAME", "jobfoundry"),
+            "workspace": s.get("opik_workspace") or os.getenv("OPIK_WORKSPACE") or None,
+            "url_override": opik_url or None,
+        }
+
+    lf_pub = s.get("langfuse_public_key") or os.getenv("LANGFUSE_PUBLIC_KEY")
+    lf_sec = s.get("langfuse_secret_key") or os.getenv("LANGFUSE_SECRET_KEY")
+    lf_enabled = _is_truthy(s["langfuse_enabled"]) if "langfuse_enabled" in s else bool(lf_pub and lf_sec)
+    if lf_enabled and lf_pub and lf_sec:
+        cfg["langfuse"] = {
+            "enabled": True,
+            "public_key": lf_pub,
+            "secret_key": lf_sec,
+            "host": s.get("langfuse_host") or os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com"),
+        }
+
+    ls_key = s.get("langsmith_api_key") or os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")
+    ls_enabled = _is_truthy(s["langsmith_enabled"]) if "langsmith_enabled" in s else bool(ls_key)
+    if ls_enabled and ls_key:
+        cfg["langsmith"] = {
+            "enabled": True,
+            "api_key": ls_key,
+            "project": s.get("langsmith_project") or os.getenv("LANGSMITH_PROJECT", "jobfoundry"),
+            "endpoint": s.get("langsmith_endpoint") or os.getenv("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com"),
+        }
+
+    return cfg or None
+
+
 def resolve_trace_config(
     trace_config: dict[str, Any] | None,
     fallback_settings: Settings | None = None,

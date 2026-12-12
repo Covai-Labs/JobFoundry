@@ -33,7 +33,7 @@ jobs:
           cache: npm
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --dev
-        working-directory: server/scorer
+        working-directory: server/tailor
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: server/scorer
+        working-directory: server/tailor
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Pinned because the step below recompiles packaging/python and compares
@@ -73,11 +73,10 @@ jobs:
       - run: uv sync --dev
         env:
           UV_EXTRA_BUILD_DEPENDENCIES: hatchling
-      - run: uv run pytest
+      - run: uv run pytest tests/scoring
       - name: Validate packaging requirements resolve cleanly
         run: |
           uv venv --python 3.14 /tmp/packaging-venv
-          uv pip install --dry-run --python /tmp/packaging-venv/bin/python -r ../../packaging/python/scorer-requirements.txt
           uv pip install --dry-run --python /tmp/packaging-venv/bin/python -r ../../packaging/python/tailor-requirements.txt
       # packaging/python/*.txt are compiled lockfiles, and nothing used to
       # regenerate them (#185). This fails instead of letting them rot: it
@@ -100,7 +99,7 @@ jobs:
       - run: uv sync --dev
         env:
           UV_EXTRA_BUILD_DEPENDENCIES: hatchling
-      - run: uv run pytest -m "not eval"
+      - run: uv run pytest --ignore=tests/scoring -m "not eval"
 
   docker:
     name: Container image build (no push)

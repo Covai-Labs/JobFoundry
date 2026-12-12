@@ -4,7 +4,7 @@ import sys
 import types
 from unittest.mock import MagicMock
 
-from src.tracing import build_trace_config_from_settings, trace_context
+from resume_ops_api.services.tracing import build_trace_config_from_settings, trace_context
 
 
 def test_build_trace_config_from_settings_supports_all_providers():

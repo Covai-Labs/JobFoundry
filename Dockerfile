@@ -1,6 +1,6 @@
 # ==============================================================================
 # JobFoundry - All-in-One (AIO) Container
-# Packages: React Web Dashboard + Fastify Ingest + Scorer Worker + Resume Tailor
+# Packages: React Web Dashboard + Fastify Ingest + Python Worker
 # ==============================================================================
 
 # --- Stage 0: Node Base Image ---
@@ -88,10 +88,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
 WORKDIR /app
 
-# 5. Install Python dependencies for Scorer and Tailor
-COPY server/scorer/pyproject.toml server/scorer/uv.lock ./server/scorer/
-RUN cd server/scorer && uv pip install --system --no-cache -r pyproject.toml
-
+# 5. Install the Python worker
 COPY server/tailor/pyproject.toml server/tailor/uv.lock server/tailor/README.md ./server/tailor/
 COPY server/tailor/src ./server/tailor/src
 RUN cd server/tailor && uv pip install --system --no-cache -e .
@@ -100,9 +97,6 @@ RUN cd server/tailor && uv pip install --system --no-cache -e .
 COPY --from=ingest-builder /app/node_modules ./node_modules
 COPY server/ingest/ ./server/ingest/
 
-
-# 7. Copy Scorer Source
-COPY server/scorer/src/ ./server/scorer/src/
 
 # 8. Copy Pre-built Web SPA
 COPY --from=web-builder /app/server/web/dist ./server/web/dist

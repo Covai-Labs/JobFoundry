@@ -8,5 +8,6 @@ data/
 .agents/ 
 .env
 master-resume.json
+!tests/scoring/golden/*/master-resume.json
 .env*
 !.env.example

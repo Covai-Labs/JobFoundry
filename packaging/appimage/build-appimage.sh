@@ -166,12 +166,10 @@ npm --version
 # ------------------------------------------------------------------------------
 echo "[appimage] staging app sources..."
 cp "$REPO_ROOT/package.json" "$REPO_ROOT/package-lock.json" "$STAGE/"
-mkdir -p "$STAGE/server/ingest" "$STAGE/server/web" "$STAGE/server/scorer" \
+mkdir -p "$STAGE/server/ingest" "$STAGE/server/web" \
   "$STAGE/server/tailor" "$STAGE/extension" "$STAGE/site"
 cp "$REPO_ROOT/server/ingest/package.json" "$STAGE/server/ingest/"
 cp -r "$REPO_ROOT/server/ingest/src" "$STAGE/server/ingest/src"
-cp "$REPO_ROOT/server/scorer/pyproject.toml" "$STAGE/server/scorer/"
-cp -r "$REPO_ROOT/server/scorer/src" "$STAGE/server/scorer/src"
 cp "$REPO_ROOT/server/tailor/pyproject.toml" "$STAGE/server/tailor/"
 cp "$REPO_ROOT/server/tailor/README.md" "$STAGE/server/tailor/"
 cp -r "$REPO_ROOT/server/tailor/src" "$STAGE/server/tailor/src"
@@ -225,9 +223,6 @@ cp "$REPO_ROOT/packaging/node-tools/package.json" "$REPO_ROOT/packaging/node-too
 echo "[appimage] installing Python dependencies..."
 "$UV_BIN" pip install --break-system-packages --python "$PYTHON_BIN" \
   --no-cache \
-  -r "$REPO_ROOT/packaging/python/scorer-requirements.txt"
-"$UV_BIN" pip install --break-system-packages --python "$PYTHON_BIN" \
-  --no-cache \
   -r "$REPO_ROOT/packaging/python/tailor-requirements.txt"
 echo "[appimage] installing resume-ops-api package..."
 "$UV_BIN" pip install --break-system-packages --python "$PYTHON_BIN" \
@@ -241,10 +236,9 @@ find "$APPDIR/usr/lib/python" -name "__pycache__" -type d -prune -exec rm -rf {}
 # ------------------------------------------------------------------------------
 echo "[appimage] laying out app files..."
 APP_SHARE="$APPDIR/usr/share/jobfoundry"
-mkdir -p "$APP_SHARE/server/ingest" "$APP_SHARE/server/scorer" "$APP_SHARE/web"
+mkdir -p "$APP_SHARE/server/ingest" "$APP_SHARE/web"
 cp -r "$STAGE/server/ingest/src" "$APP_SHARE/server/ingest/src"
 cp "$STAGE/server/ingest/package.json" "$APP_SHARE/server/ingest/package.json"
-cp -r "$STAGE/server/scorer/src" "$APP_SHARE/server/scorer/src"
 cp -r "$WEB_DIST" "$APP_SHARE/web/dist"
 cp -r "$STAGE/node_modules" "$APP_SHARE/node_modules"
 cp -r "$STAGE/node-tools" "$APP_SHARE/node-tools"

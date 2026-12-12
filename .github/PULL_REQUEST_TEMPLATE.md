@@ -25,7 +25,7 @@ npm run format:check
 
 - [ ] Root suite (`npm test`) green
 - [ ] Extension suite (`npm --workspace=extension test`) green
-- [ ] Python suites (`server/scorer`, `server/tailor` pytest) green — if touched
+- [ ] Python suites (`server/tailor` pytest) green — if touched
 - [ ] Lint + format clean
 
 ## Provider checklist (new/changed providers only)

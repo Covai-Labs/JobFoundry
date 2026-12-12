@@ -1,6 +1,6 @@
 import os
 import pytest
-from src.llm import (
+from resume_ops_api.scoring.llm import (
     LLMClient,
     StubLLM,
     LiteLLMClient,

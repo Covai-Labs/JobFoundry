@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "resume-ops-api"
-    host: str = "0.0.0.0"
-    port: int = 8000
+    host: str = "127.0.0.1"
+    port: int = 8081
     log_level: str = "INFO"
     data_dir: Path = Path("/data")
 
@@ -167,10 +167,6 @@ class Settings(BaseSettings):
         if not value.strip():
             raise ValueError("DEFAULT_THEME must not be empty.")
         return value.strip()
-
-    @property
-    def jobs_dir(self) -> Path:
-        return self.data_dir / "jobs"
 
     @property
     def artifacts_dir(self) -> Path:

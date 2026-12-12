@@ -22,7 +22,7 @@ for the user-facing story see [README.md](README.md).
                                                                ▼
                                                 ┌────────────────────────────────┐
                                                 │   Fit Scorer & Tailor Worker   │
-                                                │   (FastAPI + LiteLLM + Bridge) │
+                                                │   (FastAPI + LiteLLM) │
                                                 └──────────────┬─────────────────┘
                                                                │
                                                                ▼
@@ -38,10 +38,10 @@ Five stages, each independently understandable and replaceable:
    own browser session.
 2. **Ingest + dedup** (`server/ingest/`, `:8080`) — receive, normalize,
    SimHash-deduplicate, store in SQLite.
-3. **Fit scoring** (`server/scorer/`, `:8001` internal) — score each JD
+3. **Fit scoring** (`server/tailor/`, `:8081` internal) — score each JD
    0–100 against the master resume via the configured LLM provider.
-4. **Resume tailoring** (`server/tailor/`, `:8081` internal) — truthfully
-   tailor the master resume per job; render PDF + ATS plaintext.
+4. **Resume tailoring** (`server/tailor/`, `:8081` internal) — the same Python worker truthfully
+   tailors the master resume per job; render PDF + ATS plaintext.
 5. **Dashboard** (`server/web/`) — Kanban pipeline, feed, filters, resume
    manager, diff view, application tracking.
 
@@ -50,14 +50,13 @@ Five stages, each independently understandable and replaceable:
 | Component         | Stack                                            | Listens            | Responsibility                                                                      |
 | ----------------- | ------------------------------------------------ | ------------------ | ----------------------------------------------------------------------------------- |
 | Ingest API + SPA  | Fastify 5, better-sqlite3, React 19 SPA (static) | `:8080` (public)   | Job ingest, SimHash dedup, auth, relay queue, settings, artifact hosting, dashboard |
-| Fit scorer        | FastAPI, LiteLLM, instructor, Pydantic           | `:8001` (loopback) | Poll SQLite queue, score JD vs resume, structured JSON verdict                      |
-| Tailor engine     | FastAPI, LangGraph, LiteLLM, folio-export        | `:8081` (loopback) | Section-by-section tailoring, schema validation, PDF/ATS render                     |
+| Python worker     | FastAPI, LiteLLM, LangGraph, folio-export        | `:8081` (internal) | Poll SQLite, score jobs, tailor resumes, render PDF and ATS text                    |
 | Browser extension | WXT MV3 (Chrome + Firefox)                       | —                  | Capture, liveness, relay leasing, passive/active extraction                         |
 | Docs site         | Astro (static)                                   | GitHub Pages       | `site/` source → `site/dist/` build, deployed as a Pages artifact                   |
 
-In containers and packaged builds, `supervisord` runs ingest (`:8080`),
-scorer (`:8001`), and tailor (`:8081`) behind the single public ingress
-port. Internal services bind loopback-only.
+JobFoundry runs the ingest API (`:8080`) and the internal Python worker
+(`:8081`). In the container, `supervisord` manages the two processes.
+Desktop launchers start the same pair.
 
 ## Design principles
 
@@ -166,8 +165,7 @@ advisory — the candidate decides what to pursue.
 ```
 extension/        Browser extension (WXT MV3, Chrome + Firefox)
 server/ingest/    Fastify API, SQLite, auth, SimHash dedup, relay queue
-server/scorer/    FastAPI fit screener + worker daemon (LiteLLM)
-server/tailor/    LangGraph resume engine + folio-export PDF bridge
+server/tailor/    Python fit scorer, LangGraph resume engine and PDF rendering
 server/web/       React 19 dashboard (Kanban, feed, resume manager)
 site/             Astro docs site source (builds to site/dist/ for Pages)
 docs/             Hand-written project docs (ADRs, MCP, self-hosting)

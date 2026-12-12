@@ -16,8 +16,7 @@ JobFoundry/
 │   └── test/             # node:test suites
 ├── server/
 │   ├── ingest/           # Fastify REST API, SQLite, auth, dedup  (:8080)
-│   ├── scorer/           # FastAPI fit scorer + worker daemon       (:8001, loopback)
-│   ├── tailor/           # LangGraph resume engine + PDF export    (:8081, loopback)
+│   ├── tailor/           # Fit scoring, LangGraph tailoring + PDF export    (:8081, loopback)
 │   └── web/              # Vite + React 19 SPA (Kanban, feed, resume manager)
 ├── site/                 # Astro marketing/docs site
 ├── packaging/            # Docker (default), AppImage, MSIX, Homebrew builders
@@ -64,37 +63,24 @@ Dashboard available at `http://localhost:8080`.
 Handles job ingestion, deduplication, authentication, and artifact serving.
 
 ```bash
-cd server/ingest
-npm install
-npm run dev
+export DB_PATH="$PWD/data/jobfoundry.db" ARTIFACTS_DIR="$PWD/data/artifacts"
+npm --workspace=server/ingest run dev
 # → http://localhost:8080
 ```
 
-#### 2. Scorer (`server/scorer`)
+#### 2. Python Worker (`server/tailor`)
 
-Evaluates jobs against your master resume and computes 0–100 fit scores.
-
-```bash
-cd server/scorer
-uv sync --dev
-uv run uvicorn src.app:app --port 8001 --reload
-
-# Run the background worker standalone:
-uv run python -m src.worker
-```
-
-#### 3. Resume Tailor (`server/tailor`)
-
-LangGraph pipeline for truthful resume tailoring + PDF export via `jsonresume-theme-folio`.
+One process scores jobs and runs the LangGraph tailoring pipeline and PDF exporter. Use the same absolute paths for the database and artifact directory in both terminals.
 
 ```bash
-cd server/tailor
-uv sync --dev
-uv run python -m resume_ops_api
+export DB_PATH="$PWD/data/jobfoundry.db" ARTIFACTS_DIR="$PWD/data/artifacts"
+export DATA_DIR="$PWD/data" HOST=127.0.0.1
+uv sync --project server/tailor --dev
+uv run --project server/tailor python -m resume_ops_api
 # → http://localhost:8081
 ```
 
-#### 4. Web Dashboard (`server/web`)
+#### 3. Web Dashboard (`server/web`)
 
 React 19 SPA with Vite.
 
@@ -140,11 +126,8 @@ npm --workspace=server/ingest test
 # Web dashboard unit tests
 npm --workspace=server/web test
 
-# Scorer Python test suite
-cd server/scorer && uv run pytest
-
-# Tailor Python test suite
-cd server/tailor && uv run pytest
+# Python worker tests
+(cd server/tailor && uv run pytest)
 ```
 
 ---

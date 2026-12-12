@@ -2,7 +2,7 @@ import pytest
 import socket
 import httpx
 
-from src.ssrf_guard import (
+from resume_ops_api.services.ssrf_guard import (
     SSRFBlockedError,
     _pin_request,
     assert_safe_url,

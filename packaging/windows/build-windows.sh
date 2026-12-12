@@ -190,12 +190,10 @@ fi
 # ------------------------------------------------------------------------------
 echo "[windows] staging app sources..."
 cp "$REPO_ROOT/package.json" "$REPO_ROOT/package-lock.json" "$STAGE/"
-mkdir -p "$STAGE/server/ingest" "$STAGE/server/web" "$STAGE/server/scorer" \
+mkdir -p "$STAGE/server/ingest" "$STAGE/server/web" \
   "$STAGE/server/tailor" "$STAGE/extension" "$STAGE/site"
 cp "$REPO_ROOT/server/ingest/package.json" "$STAGE/server/ingest/"
 cp -r "$REPO_ROOT/server/ingest/src" "$STAGE/server/ingest/src"
-cp "$REPO_ROOT/server/scorer/pyproject.toml" "$STAGE/server/scorer/"
-cp -r "$REPO_ROOT/server/scorer/src" "$STAGE/server/scorer/src"
 cp "$REPO_ROOT/server/tailor/pyproject.toml" "$STAGE/server/tailor/"
 cp "$REPO_ROOT/server/tailor/README.md" "$STAGE/server/tailor/"
 cp -r "$REPO_ROOT/server/tailor/src" "$STAGE/server/tailor/src"
@@ -285,19 +283,6 @@ file "$PAYLOAD/usr/lib/chrome-headless-shell/chrome-headless-shell.exe" | grep -
 # ------------------------------------------------------------------------------
 echo "[windows] cross-installing Python dependencies (win_amd64 wheels)..."
 SITE_PACKAGES="$PAYLOAD/usr/lib/python/Lib/site-packages"
-# The two lockfiles pin a few shared packages at slightly different versions
-# (scorer-requirements.txt vs tailor-requirements.txt). The AppImage installs
-# them sequentially with pip (last-wins); replicate that exactly here instead
-# of resolving both files as one graph. --no-deps installs the already-pinned
-# wheels verbatim, with no resolution stage (which would report a conflict).
-"$UV_BIN" pip install \
-  --python-platform windows \
-  --python-version "$PYTHON_SERIES" \
-  --only-binary=:all: \
-  --no-deps \
-  --no-cache \
-  --target "$SITE_PACKAGES" \
-  -r "$REPO_ROOT/packaging/python/scorer-requirements.txt"
 "$UV_BIN" pip install \
   --python-platform windows \
   --python-version "$PYTHON_SERIES" \
@@ -315,10 +300,9 @@ find "$PAYLOAD/usr/lib/python" -name "__pycache__" -type d -prune -exec rm -rf {
 # ------------------------------------------------------------------------------
 echo "[windows] laying out app files..."
 APP_SHARE="$PAYLOAD/usr/share/jobfoundry"
-mkdir -p "$APP_SHARE/server/ingest" "$APP_SHARE/server/scorer" "$APP_SHARE/web" "$APP_SHARE/windows"
+mkdir -p "$APP_SHARE/server/ingest" "$APP_SHARE/web" "$APP_SHARE/windows"
 cp -r "$STAGE/server/ingest/src" "$APP_SHARE/server/ingest/src"
 cp "$STAGE/server/ingest/package.json" "$APP_SHARE/server/ingest/"
-cp -r "$STAGE/server/scorer/src" "$APP_SHARE/server/scorer/src"
 cp -r "$WEB_DIST" "$APP_SHARE/web/dist"
 cp -r "$STAGE/node_modules" "$APP_SHARE/node_modules"
 cp -r "$STAGE/node-tools" "$APP_SHARE/node-tools"
