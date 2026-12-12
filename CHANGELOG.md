@@ -4,6 +4,13 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.15.3](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.2...v0.15.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **windows:** render PDFs using bundled Node ([#297](https://github.com/Covai-Labs/JobFoundry/issues/297)) ([cddc0f6](https://github.com/Covai-Labs/JobFoundry/commit/cddc0f60273e00556759f9422e5cfde6d34d78e6))
+
 ## [0.15.2](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.1...v0.15.2) (2026-12-12)
 
 
