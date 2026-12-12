@@ -984,7 +984,8 @@ class TestResumeRenderer:
                 task.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await asyncio.wait_for(task, timeout=5)
-                assert child is not None and child.returncode is not None
+                assert child is not None
+                assert child.returncode is not None
             finally:
                 if child is not None and child.returncode is None:
                     child.kill()
