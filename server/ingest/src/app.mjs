@@ -1764,10 +1764,7 @@ export function buildApp({
     return null;
   }
 
-  // Proxy a single theme preview to the tailor service. `resumeOverride` lets
-  // the editor preview an unsaved draft; otherwise the saved active resume is
-  // used. Never fall through to the tailor's own master resume: that is the
-  // operator's profile and must not leak to other users.
+  // Preview the user's draft or saved active resume through the tailor service.
   async function proxyMasterResumePreview(request, reply, resumeOverride) {
     const requestedTheme = request.query?.theme || request.body?.theme || 'jsonresume-theme-folio';
     if (!THEME_SLUG_PATTERN.test(requestedTheme)) {

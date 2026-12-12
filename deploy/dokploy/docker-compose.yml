@@ -10,7 +10,6 @@ services:
       DATA_DIR: /data
       DB_PATH: /data/jobfoundry.db
       ARTIFACTS_DIR: /data/artifacts
-      MASTER_RESUME_PATH: /data/master-resume.json
       SERVER_URL: ${SERVER_URL:-}
       REGISTRATION_MODE: ${REGISTRATION_MODE:-open}
       TRUST_PROXY: ${TRUST_PROXY:-true}

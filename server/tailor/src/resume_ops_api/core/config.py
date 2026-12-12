@@ -38,9 +38,7 @@ class Settings(BaseSettings):
     port: int = 8000
     log_level: str = "INFO"
     data_dir: Path = Path("/data")
-    database_url: str | None = None
-    master_resume_path: Path | None = None
-    
+
     default_model: str | None = None
     strategy_and_basics_model: str | None = None
     strategy_model: str | None = None
@@ -111,7 +109,6 @@ class Settings(BaseSettings):
     default_theme: str = "jsonresume-theme-folio"
     allowed_themes: list[str] = Field(default_factory=lambda: list(DEFAULT_ALLOWED_THEMES))
     max_concurrent_jobs: int = 2
-    callback_timeout_seconds: int = 5
     openai_api_key: str | None = None
     openrouter_api_base: str | None = None
     anthropic_api_key: str | None = None
@@ -170,12 +167,6 @@ class Settings(BaseSettings):
         if not value.strip():
             raise ValueError("DEFAULT_THEME must not be empty.")
         return value.strip()
-
-    @property
-    def resolved_database_url(self) -> str:
-        if self.database_url:
-            return self.database_url
-        return f"sqlite+aiosqlite:///{self.data_dir / 'resume_ops.db'}"
 
     @property
     def jobs_dir(self) -> Path:

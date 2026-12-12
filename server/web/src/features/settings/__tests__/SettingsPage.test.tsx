@@ -145,13 +145,13 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('button', { name: /Master Profile/i })).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Appearance & UI/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI Engine & Models/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI Fit Scorer/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI Resume Tailor/i)).toBeInTheDocument();
-    expect(screen.getByText(/Observability/i)).toBeInTheDocument();
-    expect(screen.getByText(/Extension Pairing & Sync/i)).toBeInTheDocument();
-    expect(screen.getByText(/Telemetry & System/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Appearance & UI/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI Engine & Models/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI Fit Scorer/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI Resume Tailor/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Observability/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Extension Pairing & Sync/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Telemetry & System/i })).toBeInTheDocument();
   });
 
   it('switches to AI Fit Scorer tab and tests LLM connection', async () => {

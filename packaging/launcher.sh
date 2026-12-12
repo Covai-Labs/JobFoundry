@@ -94,7 +94,6 @@ chmod 700 "$RUNTIME_DIR"
 
 export DATA_DIR
 DB_PATH="$DATA_DIR/jobfoundry.db"
-MASTER_RESUME_PATH="$DATA_DIR/master-resume.json"
 ARTIFACTS_DIR="$DATA_DIR/artifacts"
 
 # ------------------------------------------------------------------------------
@@ -170,7 +169,6 @@ export HOST="${HOST:-127.0.0.1}"
 export OPENAI_API_KEY="${OPENAI_API_KEY:-}"
 export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}"
 export DEFAULT_MODEL="${DEFAULT_MODEL:-$TAILOR_MODEL}"
-export MASTER_RESUME_PATH
 
 # Custom LLM base URLs are optional. Unset them when empty so the services fall
 # back to direct provider defaults instead of sending empty-string URLs.
@@ -268,7 +266,6 @@ echo "[jobfoundry] Starting services..."
 
 # --- 7a. Tailor (resume ops API, port 8081) ---
 PORT="$TAILOR_PORT" \
-MASTER_RESUME_PATH="$MASTER_RESUME_PATH" \
 DEFAULT_MODEL="${DEFAULT_MODEL:-$TAILOR_MODEL}" \
 LLM_MAX_CONCURRENCY=1 \
   "$PYTHON_BIN" -m resume_ops_api \

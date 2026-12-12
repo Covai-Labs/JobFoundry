@@ -1,9 +1,0 @@
-.git
-.github
-.venv
-__pycache__
-*.pyc
-.env
-master-resume.json
-data/
-job-ops/

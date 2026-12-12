@@ -23,7 +23,6 @@ class TailorOrchestrator:
         resume: dict,
         job_description: str,
         theme: str,
-        task_id: str | None = None,
         sections: list[str] | None = None,
         model: str | None = None,
         api_key: str | None = None,
@@ -36,7 +35,7 @@ class TailorOrchestrator:
         prompt_templates: dict[str, str] | None = None,
     ) -> TailorResult:
         self.validator.validate(resume, context="input resume")
-        job_id = task_id or uuid.uuid4().hex
+        job_id = uuid.uuid4().hex
         output_dir = self.jobs_dir / job_id
         output_dir.mkdir(parents=True, exist_ok=True)
         state: ResumeGraphState = {
