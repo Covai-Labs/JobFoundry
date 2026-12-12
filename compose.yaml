@@ -27,7 +27,6 @@ services:
       DB_PATH: ${DB_PATH-/data/jobfoundry.db}
       ARTIFACTS_DIR: ${ARTIFACTS_DIR-/data/artifacts}
       DATA_DIR: ${DATA_DIR-/data}
-      MASTER_RESUME_PATH: ${MASTER_RESUME_PATH-/data/master-resume.json}
       SCORER_MODEL: ${SCORER_MODEL-openrouter/google/gemini-2.0-flash-exp:free}
       SCORER_PROVIDER: ${SCORER_PROVIDER-openrouter}
       SCORER_THRESHOLD: ${SCORER_THRESHOLD-75}

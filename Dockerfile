@@ -43,7 +43,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/data \
     DB_PATH=/data/jobfoundry.db \
     ARTIFACTS_DIR=/data/artifacts \
-    MASTER_RESUME_PATH=/data/master-resume.json \
     SCORER_MODEL=openrouter/google/gemini-2.0-flash-exp:free \
     SCORER_PROVIDER=openrouter \
     SCORER_THRESHOLD=75 \

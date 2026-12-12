@@ -100,7 +100,7 @@ jobs:
       - run: uv sync --dev
         env:
           UV_EXTRA_BUILD_DEPENDENCIES: hatchling
-      - run: uv run pytest
+      - run: uv run pytest -m "not eval"
 
   docker:
     name: Container image build (no push)

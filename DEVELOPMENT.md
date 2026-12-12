@@ -177,7 +177,7 @@ npm run build  # → site/dist/
 
 JobFoundry splits configuration into two tiers:
 
-1. **Infrastructure & Boot Config (`.env` / environment variables)**: Paths, ports, security, and process-level flags (`PORT`, `HOST`, `DB_PATH`, `DATA_DIR`, `ARTIFACTS_DIR`, `MASTER_RESUME_PATH`, `TRUST_PROXY`, `REGISTRATION_MODE`, `API_KEYS`, `ALLOWED_LLM_BASES`, `LOG_LEVEL`) are read from `process.env` at startup.
+1. **Infrastructure & Boot Config (`.env` / environment variables)**: Paths, ports, security, and process-level flags (`PORT`, `HOST`, `DB_PATH`, `DATA_DIR`, `ARTIFACTS_DIR`, `TRUST_PROXY`, `REGISTRATION_MODE`, `API_KEYS`, `ALLOWED_LLM_BASES`, `LOG_LEVEL`) are read from `process.env` at startup.
 2. **Application & LLM Settings (SQLite `system_settings` / `user_settings`)**: Models, API keys, thresholds, worker polling, prompts, and observability settings live in SQLite as the single source of truth.
    - **First-boot env seed**: On database migration (`migrate()`), non-empty environment variables seed `system_settings` via `INSERT OR IGNORE` without overwriting existing DB rows, and seeded keys are tracked in `_env_seeded_keys` so clearing a setting in the UI is not reverted on restart.
    - **Precedence**: `user_settings` (per-user BYOK) → `system_settings` (DB row, seeded from `.env` on first boot) → code default.

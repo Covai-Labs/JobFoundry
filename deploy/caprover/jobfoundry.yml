@@ -9,7 +9,6 @@ services:
       DATA_DIR: /data
       DB_PATH: /data/jobfoundry.db
       ARTIFACTS_DIR: /data/artifacts
-      MASTER_RESUME_PATH: /data/master-resume.json
       REGISTRATION_MODE: open
       TRUST_PROXY: 'true'
     volumes:

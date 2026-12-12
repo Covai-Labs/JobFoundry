@@ -35,6 +35,9 @@ from resume_ops_api.services.ssrf_guard import assert_safe_url
 
 router = APIRouter()
 
+RESUME_REQUIRED = "No resume provided"
+COPILOT_BAD_REQUEST = {400: {"description": "Resume or model configuration is missing."}}
+
 
 @router.get("/healthz", response_model=HealthResponse)
 async def healthcheck() -> HealthResponse:
@@ -167,7 +170,6 @@ async def post_master_resume_preview_pdf(
 
 @router.post(
     "/api/v1/tailor",
-    response_model=TailorResponse,
     status_code=status.HTTP_200_OK,
 )
 async def tailor_resume(
@@ -216,6 +218,7 @@ async def tailor_resume(
 @router.post(
     "/api/v1/copilot/outreach",
     response_model=CopilotOutreachResponse,
+    responses=COPILOT_BAD_REQUEST,
     status_code=status.HTTP_200_OK,
 )
 async def copilot_outreach(
@@ -224,7 +227,7 @@ async def copilot_outreach(
 ) -> CopilotOutreachResponse:
     resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided")
+        raise HTTPException(status_code=400, detail=RESUME_REQUIRED)
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
@@ -259,6 +262,7 @@ async def copilot_outreach(
 @router.post(
     "/api/v1/copilot/qa",
     response_model=CopilotQAResponse,
+    responses=COPILOT_BAD_REQUEST,
     status_code=status.HTTP_200_OK,
 )
 async def copilot_qa(
@@ -267,7 +271,7 @@ async def copilot_qa(
 ) -> CopilotQAResponse:
     resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided")
+        raise HTTPException(status_code=400, detail=RESUME_REQUIRED)
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
@@ -304,6 +308,7 @@ async def copilot_qa(
 @router.post(
     "/api/v1/copilot/cover-letter",
     response_model=CopilotCoverLetterResponse,
+    responses=COPILOT_BAD_REQUEST,
     status_code=status.HTTP_200_OK,
 )
 async def copilot_cover_letter(
@@ -312,7 +317,7 @@ async def copilot_cover_letter(
 ) -> CopilotCoverLetterResponse:
     resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided")
+        raise HTTPException(status_code=400, detail=RESUME_REQUIRED)
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
