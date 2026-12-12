@@ -88,6 +88,7 @@ env.NODE_PATH = [
   path.join(APP_SRC, 'node-tools', 'node_modules'),
 ].join(process.platform === 'win32' ? ';' : ':');
 env.PYTHONPATH = [path.join(APP_SRC, 'server', 'scorer'), SITE_PACKAGES].join(';');
+env.PYTHONUNBUFFERED = '1';
 env.PUPPETEER_EXECUTABLE_PATH = CHROME_BIN;
 env.PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = 'true';
 
@@ -291,6 +292,7 @@ let shuttingDown = false;
 function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
+  logLine('launcher', `[jobfoundry] shutting down (${reason}, code=${exitCode})`);
   console.log(`[jobfoundry] Shutting down services (${reason})...`);
   for (const [name, child] of children) {
     if (child.pid) {
@@ -328,15 +330,14 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 async function main() {
   try {
     await Promise.all([
-      waitForPort('tailor', TAILOR_PORT, 60),
-      waitForPort('scorer', SCORER_PORT, 60),
+      waitForPort('tailor', TAILOR_PORT, 360),
+      waitForPort('scorer', SCORER_PORT, 360),
     ]);
     await waitForPort('ingest', INGEST_PORT, 60);
 
     console.log('');
     console.log('[jobfoundry] All services running.');
     console.log(`[jobfoundry]   Dashboard: http://localhost:${INGEST_PORT}`);
-    console.log(`[jobfoundry]   Logs:      ${LOGS_DIR}`);
     console.log('');
 
     // Fire-and-forget: open the default browser.
@@ -355,7 +356,6 @@ async function main() {
     shutdown('service exit', 1);
   } catch (err) {
     console.error(`[jobfoundry] ERROR: ${err.message}`);
-    console.error(`[jobfoundry] See logs in ${LOGS_DIR}`);
     shutdown('startup failure', 1);
   }
 }

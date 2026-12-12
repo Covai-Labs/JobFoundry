@@ -84,8 +84,8 @@ function Invoke-Start {
             Write-Host "[jobfoundry] ERROR: launcher exited during startup (see $LOGS_DIR)" -ForegroundColor Red
             exit 1
         }
-        if ($elapsed -ge 180) {
-            Write-Host "[jobfoundry] ERROR: ingest unhealthy after 180s (see $LOGS_DIR)" -ForegroundColor Red
+        if ($elapsed -ge 360) {
+            Write-Host "[jobfoundry] ERROR: ingest unhealthy after 360s (see $LOGS_DIR)" -ForegroundColor Red
             Invoke-Stop | Out-Null
             exit 1
         }

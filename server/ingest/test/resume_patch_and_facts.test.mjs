@@ -73,7 +73,7 @@ test('PATCH /api/v1/resumes/:id updates title and resume_json in place', async (
     method: 'PATCH',
     url: `/api/v1/resumes/${r1.id}`,
     headers,
-    payload: { resumeJson: { illegalProp: true } },
+    payload: { resumeJson: { basics: { name: 42 } } },
   });
   assert.equal(badPatchRes.statusCode, 400);
 
