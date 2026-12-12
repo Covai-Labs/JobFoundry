@@ -164,7 +164,11 @@ class ResumeRenderer:
     async def render(self, *, resume: dict, theme: str, output_dir: Path) -> Path:
         meta = resume.get("meta") if isinstance(resume.get("meta"), dict) else {}
         is_multi_page = bool(meta.get("multiPage", False) or (meta.get("singlePage") is False))
-        binary = self._resolve_binary(self.cvnt_binary)
+        cvnt_js = os.environ.get("JOBFOUNDRY_CVNT_JS")
+        # The Windows package can run bundled Node directly. Running the npm
+        # .cmd shim through the system command interpreter fails under MSIX.
+        binary = self._resolve_binary("node.exe" if cvnt_js else self.cvnt_binary)
+        command = [binary, cvnt_js] if cvnt_js else [binary]
         output_dir.mkdir(parents=True, exist_ok=True)
         input_path = output_dir / "resume.json"
         pdf_path = output_dir / "output.pdf"
@@ -180,7 +184,7 @@ class ResumeRenderer:
         # so user-installed themes resolve to a file URL.
         theme_spec = _resolve_theme_spec(theme, self.theme_search_paths)
         argv = [
-            binary,
+            *command,
             "export",
             str(input_path),
             "-o",
