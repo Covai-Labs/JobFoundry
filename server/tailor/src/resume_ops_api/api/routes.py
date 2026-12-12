@@ -199,22 +199,7 @@ async def tailor_resume(
         },
     ) as trace_ctx:
         with tempfile.TemporaryDirectory() as output_dir:
-            result = await container.orchestrator.run(
-                output_dir=Path(output_dir),
-                resume=payload.resume,
-                job_description=payload.job_description,
-                theme=theme,
-                sections=payload.sections,
-                model=payload.model,
-                api_key=payload.api_key,
-                api_base=payload.api_base,
-                style=payload.style,
-                custom_instructions=payload.custom_instructions,
-                pipeline_mode=payload.pipeline_mode,
-                enable_final_check=payload.enable_final_check,
-                final_check_model=payload.final_check_model,
-                prompt_templates=payload.prompt_templates,
-            )
+            result = await container.orchestrator.run(payload, theme=theme, output_dir=Path(output_dir))
             pdf = await asyncio.to_thread(Path(result.pdf_path).read_bytes)
         trace_ctx.set_output({"theme": result.theme, "has_pdf": bool(pdf)})
     return TailorResponse(

@@ -161,7 +161,7 @@ function Invoke-Logs([string]$Service) {
     if ($Service) {
         $f = Join-Path $LOGS_DIR "$Service.log"
         if (-not (Test-Path $f)) {
-            Write-Host "[jobfoundry] ERROR: no such log: $Service (choose: tailor, ingest, launcher)" -ForegroundColor Red
+            Write-Error "No such JobFoundry log: $Service (choose: tailor, ingest, launcher)" -ErrorAction Continue
             exit 1
         }
         Get-Content -Path $f -Tail 100 -Wait

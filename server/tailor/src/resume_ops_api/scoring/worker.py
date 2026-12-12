@@ -4,7 +4,9 @@ import sqlite3
 import time
 import uuid
 from typing import Any
+from resume_ops_api.api.models import TailorRequest
 from resume_ops_api.scoring.llm import LiteLLMClient, _log_safe
+from resume_ops_api.scoring.llm_settings import get_user_effective_llm, get_user_effective_tailor
 from resume_ops_api.scoring.screener import Screener
 from resume_ops_api.scoring.store import JobStore
 from resume_ops_api.scoring.tailoring import ScoringTailor
@@ -82,7 +84,9 @@ async def process_unscored_user_jobs(
 
             # BYOK: resolve this user's LLM settings. A real LLM client requires the
             # user's own api_key — a shared platform key is never used as a fallback.
-            user_llm = await store.run(store.get_user_effective_llm,
+            user_llm = await store.run(
+                get_user_effective_llm,
+                store,
                 user_id,
                 defaults={
                     "model": getattr(screener.llm_client, "model", ""),
@@ -142,7 +146,9 @@ async def process_unscored_user_jobs(
                 if tailor:
                     # Tailoring uses the user's tailor_* settings (own key only),
                     # not the scorer settings used for scoring.
-                    tailor_llm = await store.run(store.get_user_effective_tailor, user_id, fallback=user_llm)
+                    tailor_llm = await store.run(
+                        get_user_effective_tailor, store, user_id, fallback=user_llm
+                    )
                     custom_instructions = None
                     if user_facts:
                         facts_lines = [
@@ -163,15 +169,18 @@ async def process_unscored_user_jobs(
                     tailor_resume = _with_page_mode(resume, page_mode)
                     try:
                         await tailor.tailor(
+                            TailorRequest(
+                                resume=tailor_resume,
+                                job_description=job_dict.get("description") or "",
+                                theme="jsonresume-theme-folio",
+                                model=tailor_llm.get("model"),
+                                api_key=tailor_llm.get("api_key"),
+                                api_base=tailor_llm.get("api_base"),
+                                custom_instructions=custom_instructions,
+                                trace_config=trace_config,
+                            ),
                             user_id=user_id,
-                            job=job_dict,
-                            master_resume=tailor_resume,
-                            theme="jsonresume-theme-folio",
-                            model=tailor_llm.get("model"),
-                            api_key=tailor_llm.get("api_key"),
-                            api_base=tailor_llm.get("api_base"),
-                            custom_instructions=custom_instructions,
-                            trace_config=trace_config,
+                            job_id=job_id,
                         )
                         updated_uj = await store.run(
                             store.update_user_job_tailoring,
@@ -293,11 +302,14 @@ async def process_unscored_jobs(
                     tailor_resume = _with_page_mode(master_resume, page_mode)
                     try:
                         await tailor.tailor(
+                            TailorRequest(
+                                resume=tailor_resume,
+                                job_description=job.get("description") or "",
+                                theme="jsonresume-theme-folio",
+                                trace_config=trace_config,
+                            ),
                             user_id="legacy-admin",
-                            job=job,
-                            master_resume=tailor_resume,
-                            theme="jsonresume-theme-folio",
-                            trace_config=trace_config,
+                            job_id=job_id,
                         )
                         updated_job = await store.run(
                             store.update_job_tailoring,

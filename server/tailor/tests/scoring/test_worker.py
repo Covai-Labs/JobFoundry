@@ -1,3 +1,4 @@
+import asyncio
 import time
 from pathlib import Path
 import pytest
@@ -5,7 +6,7 @@ from resume_ops_api.scoring.llm import ScoreResult
 from resume_ops_api.scoring.screener import Screener
 from resume_ops_api.scoring.store import JobStore
 from resume_ops_api.scoring.worker import process_unscored_jobs
-from tests.scoring.fakes import fake_scoring_tailor
+from tests.scoring.fakes import FakeOrchestrator, fake_scoring_tailor
 
 
 SCHEMA_SQL = """
@@ -137,3 +138,47 @@ async def test_process_unscored_jobs_batch_with_tailoring_and_artifacts(tmp_path
     assert (job_dir / "resume.txt").exists()
     assert (job_dir / "resume.pdf").read_bytes().startswith(b"%PDF-")
     assert not (job_dir / "output.pdf").exists()
+
+@pytest.mark.asyncio
+async def test_tailoring_timeout_cancels_and_continues_batch(tmp_path: Path):
+    class SlowFirstOrchestrator(FakeOrchestrator):
+        cancelled = False
+
+        async def run(self, request, *, theme, output_dir):
+            if request.job_description == "Slow renderer":
+                (output_dir / "unfinished.pdf").write_bytes(b"partial")
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    self.cancelled = True
+            return await super().run(request, theme=theme, output_dir=output_dir)
+
+    store = JobStore()
+    store.init_schema(SCHEMA_SQL)
+    store.conn.executemany(
+        """
+        INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+        VALUES (?, 'Engineer', 'Acme', ?, 'test', ?, ?, ?)
+        """,
+        [
+            ("slow", "https://example.com/slow", "Slow renderer", 1, 1),
+            ("ready", "https://example.com/ready", "Normal renderer", 2, 2),
+        ],
+    )
+    store.conn.commit()
+    tailor = fake_scoring_tailor(tmp_path)
+    tailor.orchestrator = SlowFirstOrchestrator()
+    tailor.timeout_seconds = 0.02
+
+    result = await process_unscored_jobs(
+        store, Screener(llm_client=DynamicStub()), master_resume={"basics": {"name": "Dev"}},
+        tailor=tailor,
+    )
+
+    assert tailor.orchestrator.cancelled
+    assert result["processed"] == 2
+    assert result["tailored"] == 1
+    rows = store.conn.execute("SELECT id, status, attempt_count FROM jobs ORDER BY created_at")
+    assert [tuple(row) for row in rows] == [("slow", "tailor_failed", 1), ("ready", "tailored", 0)]
+    assert list((tmp_path / "legacy-admin" / "slow").iterdir()) == []
+    assert (tmp_path / "legacy-admin" / "ready" / "resume.pdf").read_bytes().startswith(b"%PDF-")

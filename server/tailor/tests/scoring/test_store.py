@@ -3,6 +3,7 @@ import sqlite3
 import time
 import pytest
 from resume_ops_api.scoring.llm import ScoreResult
+from resume_ops_api.scoring.llm_settings import get_user_effective_llm, get_user_effective_tailor
 from resume_ops_api.scoring.store import JobStore
 
 
@@ -243,13 +244,13 @@ def test_get_user_effective_llm_with_named_connections(in_memory_store: JobStore
     )
     in_memory_store.conn.commit()
 
-    config = in_memory_store.get_user_effective_llm("u1")
+    config = get_user_effective_llm(in_memory_store, "u1")
     assert config["api_base"] == "https://api.groq.com/openai/v1"
     assert config["api_key"] == "gsk-test-groq-key"
     assert config["model"] == "groq/llama-3.3-70b-versatile"
     assert config["has_user_key"] is True
 
-    tailor_config = in_memory_store.get_user_effective_tailor("u1")
+    tailor_config = get_user_effective_tailor(in_memory_store, "u1")
     assert tailor_config["api_base"] == "https://api.groq.com/openai/v1"
     assert tailor_config["api_key"] == "gsk-test-groq-key"
 

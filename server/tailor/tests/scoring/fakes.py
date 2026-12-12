@@ -9,11 +9,14 @@ class FakeOrchestrator:
     def __init__(self):
         self.calls = []
 
-    async def run(self, *, resume, theme, output_dir, **kwargs):
+    async def run(self, request, *, theme, output_dir):
+        resume = request.resume
         self.calls.append({
             "user_id": resume.get("basics", {}).get("name", ""),
             "theme": theme,
-            **kwargs,
+            "model": request.model,
+            "api_key": request.api_key,
+            "api_base": request.api_base,
         })
         pdf = output_dir / "output.pdf"
         name = resume.get("basics", {}).get("name", "Candidate")

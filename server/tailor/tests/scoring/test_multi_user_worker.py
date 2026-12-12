@@ -4,6 +4,7 @@ import os
 import pytest
 from resume_ops_api.scoring.llm import LLMClient, LiteLLMClient, ScoreResult
 from resume_ops_api.scoring.screener import Screener
+from resume_ops_api.scoring.llm_settings import get_user_effective_llm, get_user_effective_tailor
 from resume_ops_api.scoring.store import JobStore
 from resume_ops_api.scoring.worker import process_unscored_jobs
 from tests.scoring.fakes import fake_scoring_tailor
@@ -308,7 +309,8 @@ async def test_get_user_effective_tailor_partial_provider_never_mixes_keys(tmp_p
         "INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)",
         ("u_custom", "tailor_api_base", "https://tailor-custom.example.com/v1", now),
     )
-    custom = store.get_user_effective_tailor(
+    custom = get_user_effective_tailor(
+        store,
         "u_custom", fallback={"model": "m", "api_base": "b", "api_key": "sk-scorer-custom-1"}
     )
     assert custom["api_base"] == "https://tailor-custom.example.com/v1"
@@ -320,7 +322,7 @@ async def test_get_user_effective_tailor_partial_provider_never_mixes_keys(tmp_p
         "INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)",
         ("u_scorer_only", "scorer_api_key", "sk-scorer-only-7", now),
     )
-    scorer_only = store.get_user_effective_tailor("u_scorer_only", fallback={})
+    scorer_only = get_user_effective_tailor(store, "u_scorer_only", fallback={})
     assert scorer_only["api_key"] == "sk-scorer-only-7"
 
     # Full tailor trio uses the explicit tailor key
@@ -336,7 +338,7 @@ async def test_get_user_effective_tailor_partial_provider_never_mixes_keys(tmp_p
         "INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)",
         ("u_full", "tailor_api_key", "sk-tailor-full-3", now),
     )
-    full = store.get_user_effective_tailor("u_full", fallback={})
+    full = get_user_effective_tailor(store, "u_full", fallback={})
     assert full["api_key"] == "sk-tailor-full-3"
     assert full["has_user_tailor_key"] is True
 
@@ -383,12 +385,12 @@ async def test_get_user_effective_tailor_partial_provider_never_mixes_keys(tmp_p
         ("u_split", "tailor_model", "openrouter/deepseek/deepseek-r1", now),
     )
 
-    split_scorer = store.get_user_effective_llm("u_split")
+    split_scorer = get_user_effective_llm(store, "u_split")
     assert split_scorer["model"] == "openrouter/google/gemini-2.5-flash"
     assert split_scorer["api_key"] == "mock-gateway-key-123"
     assert split_scorer["api_base"] == "https://openrouter.ai/api/v1"
 
-    split_tailor = store.get_user_effective_tailor("u_split")
+    split_tailor = get_user_effective_tailor(store, "u_split")
     assert split_tailor["model"] == "openrouter/deepseek/deepseek-r1"
     assert split_tailor["api_key"] == "mock-gateway-key-123"
     assert split_tailor["api_base"] == "https://openrouter.ai/api/v1"
@@ -484,7 +486,7 @@ def test_scorer_override_never_inherits_gateway_api_base(tmp_path):
             ("u_override", key, value, now),
         )
 
-    resolved = store.get_user_effective_llm("u_override")
+    resolved = get_user_effective_llm(store, "u_override")
     assert resolved["api_key"] == "sk-or-scorer-key-123456"
     assert resolved["model"] == "openrouter/openrouter/free"
     # Must NOT be the gateway's LiteLLM base URL.
@@ -512,7 +514,8 @@ def test_tailor_override_never_inherits_scorer_api_base(tmp_path):
             ("u_tailor", key, value, now),
         )
 
-    resolved = store.get_user_effective_tailor(
+    resolved = get_user_effective_tailor(
+        store,
         "u_tailor", fallback={"api_base": "https://litellm.example.com/v1"}
     )
     assert resolved["api_key"] == "sk-or-tailor-key-123456"
@@ -541,6 +544,6 @@ def test_scorer_override_without_own_key_never_uses_gateway_key(tmp_path):
             ("u_nokey", key, value, now),
         )
 
-    resolved = store.get_user_effective_llm("u_nokey")
+    resolved = get_user_effective_llm(store, "u_nokey")
     assert resolved["api_key"] == ""
     assert resolved["api_base"] == ""

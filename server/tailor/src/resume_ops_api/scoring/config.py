@@ -1,5 +1,9 @@
+import math
 import os
 from dataclasses import dataclass
+
+
+DEFAULT_TAILOR_TIMEOUT_SECONDS = 900.0
 
 
 @dataclass
@@ -15,7 +19,7 @@ class ScorerConfig:
     artifacts_dir: str = "./data/artifacts"
     worker_enabled: bool = True
     worker_poll_interval_seconds: float = 10.0
-
+    tailor_timeout_seconds: float = DEFAULT_TAILOR_TIMEOUT_SECONDS
 
 
 def _resolve_db_path() -> str:
@@ -27,6 +31,14 @@ def _resolve_artifacts_dir() -> str:
     if os.getenv("ARTIFACTS_DIR"):
         return os.getenv("ARTIFACTS_DIR").strip()
     return "/data/artifacts" if os.path.exists("/data") else "./data/artifacts"
+
+
+def _resolve_tailor_timeout() -> float:
+    try:
+        value = float(os.getenv("TAILOR_TIMEOUT_SECONDS", DEFAULT_TAILOR_TIMEOUT_SECONDS))
+    except ValueError:
+        return DEFAULT_TAILOR_TIMEOUT_SECONDS
+    return value if math.isfinite(value) and value > 0 else DEFAULT_TAILOR_TIMEOUT_SECONDS
 
 
 def load_config() -> ScorerConfig:
@@ -66,6 +78,8 @@ def load_config() -> ScorerConfig:
     except ValueError:
         worker_poll_interval_seconds = 10.0
 
+    tailor_timeout_seconds = _resolve_tailor_timeout()
+
     return ScorerConfig(
         scorer_model=scorer_model,
         scorer_provider=scorer_provider,
@@ -76,4 +90,5 @@ def load_config() -> ScorerConfig:
         artifacts_dir=artifacts_dir,
         worker_enabled=worker_enabled,
         worker_poll_interval_seconds=worker_poll_interval_seconds,
+        tailor_timeout_seconds=tailor_timeout_seconds,
     )

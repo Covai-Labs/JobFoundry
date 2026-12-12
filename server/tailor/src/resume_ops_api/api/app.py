@@ -42,7 +42,12 @@ def create_app(
         worker = WorkerDaemon(
             store=JobStore(scorer.db_path, threshold=scorer.scorer_threshold, require_existing=True),
             screener=Screener(llm_client),
-            tailor=ScoringTailor(container.orchestrator, container.theme_service, Path(scorer.artifacts_dir)),
+            tailor=ScoringTailor(
+                container.orchestrator,
+                container.theme_service,
+                Path(scorer.artifacts_dir),
+                timeout_seconds=scorer.tailor_timeout_seconds,
+            ),
             poll_interval_seconds=scorer.worker_poll_interval_seconds,
             enabled=scorer.worker_enabled,
         )
