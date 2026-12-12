@@ -4,6 +4,14 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.15.2](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.1...v0.15.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update all dependencies ([#292](https://github.com/Covai-Labs/JobFoundry/issues/292)) ([ef0e38d](https://github.com/Covai-Labs/JobFoundry/commit/ef0e38dd71913d532518287451bd124a54bf60b3))
+* **windows:** select non-freethreaded python-build-standalone archive ([#291](https://github.com/Covai-Labs/JobFoundry/issues/291)) ([36ab98e](https://github.com/Covai-Labs/JobFoundry/commit/36ab98ecf1f640783598b8f038d5819ddf256378))
+
 ## [0.15.1](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.0...v0.15.1) (2026-12-10)
 
 
