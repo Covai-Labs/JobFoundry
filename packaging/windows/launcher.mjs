@@ -338,7 +338,6 @@ async function main() {
     console.log('');
     console.log('[jobfoundry] All services running.');
     console.log(`[jobfoundry]   Dashboard: http://localhost:${INGEST_PORT}`);
-    console.log(`[jobfoundry]   Logs:      ${LOGS_DIR}`);
     console.log('');
 
     // Fire-and-forget: open the default browser.
@@ -357,7 +356,6 @@ async function main() {
     shutdown('service exit', 1);
   } catch (err) {
     console.error(`[jobfoundry] ERROR: ${err.message}`);
-    console.error(`[jobfoundry] See logs in ${LOGS_DIR}`);
     shutdown('startup failure', 1);
   }
 }
