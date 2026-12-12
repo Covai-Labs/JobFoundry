@@ -295,16 +295,16 @@ jobs:
     name: Publish MSIX to Microsoft Store
     needs: package-windows-msix
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    env:
-      MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
-      MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
-      MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
-      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Check Microsoft Store credentials
         id: creds
         shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
         run: |
           $configured = (
             -not [string]::IsNullOrWhiteSpace($env:MSSTORE_TENANT_ID) -and
@@ -331,6 +331,11 @@ jobs:
       - name: Publish MSIX to Microsoft Store
         if: steps.creds.outputs.configured == 'True'
         shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
         run: |
           $ErrorActionPreference = 'Stop'
           msstore reconfigure `
