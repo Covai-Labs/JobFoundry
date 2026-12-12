@@ -60,7 +60,6 @@ def build_container(settings: Settings, **overrides: Any) -> ServiceContainer:
     orchestrator = overrides.get("orchestrator") or TailorOrchestrator(
         graph=graph,
         validator=validator,
-        jobs_dir=settings.jobs_dir,
     )
     copilot_service = overrides.get("copilot_service") or CopilotService(
         llm_client=llm_client,

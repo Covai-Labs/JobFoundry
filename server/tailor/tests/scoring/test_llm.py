@@ -1,6 +1,6 @@
 import os
 import pytest
-from src.llm import (
+from resume_ops_api.scoring.llm import (
     LLMClient,
     StubLLM,
     LiteLLMClient,
@@ -178,7 +178,7 @@ class _CapturingClient:
 async def test_empty_scope_credentials_do_not_fall_back_to_client_defaults():
     """A per-user scope with no key/base must not send the operator's client creds.
 
-    `store.get_user_effective_llm` returns explicit empty strings when the user
+    `get_user_effective_llm` returns explicit empty strings when the user
     has no key for an opted-out feature. Truthiness-based fallback then silently
     used the operator-level `self.api_key` / `self.api_base` — the same
     cross-scope leak that sent a user's OpenRouter key to a gateway proxy.

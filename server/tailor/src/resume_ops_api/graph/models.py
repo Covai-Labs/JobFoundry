@@ -291,7 +291,6 @@ class BasicsTailoringOutput(BaseModel):
 class TailorResult(BaseModel):
     resume: dict[str, Any]
     pdf_path: str
-    pdf_base64: str
     theme: str
     plain_text: str
 

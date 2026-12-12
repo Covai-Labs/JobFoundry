@@ -1,14 +1,16 @@
 import asyncio
 import logging
+import sqlite3
 import time
 import uuid
 from typing import Any
-from src.artifacts import ArtifactManager
-from src.llm import LiteLLMClient, _log_safe
-from src.screener import Screener
-from src.store import JobStore
-from src.tailor_bridge import TailorBridge
-from src.tracing import build_trace_config_from_settings, trace_context
+from resume_ops_api.api.models import TailorRequest
+from resume_ops_api.scoring.llm import LiteLLMClient, _log_safe
+from resume_ops_api.scoring.llm_settings import get_user_effective_llm, get_user_effective_tailor
+from resume_ops_api.scoring.screener import Screener
+from resume_ops_api.scoring.store import JobStore
+from resume_ops_api.scoring.tailoring import ScoringTailor
+from resume_ops_api.services.tracing import build_trace_config_from_settings, trace_context
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +35,7 @@ def _with_page_mode(resume: dict[str, Any], page_mode: str | None) -> dict[str, 
 async def process_unscored_user_jobs(
     store: JobStore,
     screener: Screener,
-    tailor_bridge: TailorBridge | None = None,
-    artifact_manager: ArtifactManager | None = None,
+    tailor: ScoringTailor | None = None,
     default_master_resume: dict[str, Any] | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -45,8 +46,8 @@ async def process_unscored_user_jobs(
     3. If threshold passed, tailors resume and stores artifacts under /artifacts/{user_id}/{job_id}/.
     4. Updates user_jobs status and score.
     """
-    unscored = store.get_unscored_user_jobs(limit=limit)
-    system_settings = store.get_system_settings() if hasattr(store, "get_system_settings") else {}
+    unscored = await store.run(store.get_unscored_user_jobs, limit=limit)
+    system_settings = await store.run(store.get_system_settings)
     trace_config = build_trace_config_from_settings(system_settings)
     processed = 0
     handled = 0
@@ -83,7 +84,9 @@ async def process_unscored_user_jobs(
 
             # BYOK: resolve this user's LLM settings. A real LLM client requires the
             # user's own api_key — a shared platform key is never used as a fallback.
-            user_llm = store.get_user_effective_llm(
+            user_llm = await store.run(
+                get_user_effective_llm,
+                store,
                 user_id,
                 defaults={
                     "model": getattr(screener.llm_client, "model", ""),
@@ -96,12 +99,12 @@ async def process_unscored_user_jobs(
                     user_job_id,
                     user_id,
                 )
-                failed_uj = store.mark_user_job_failed(user_job_id=user_job_id, error_message=NO_API_KEY_MESSAGE)
+                failed_uj = await store.run(store.mark_user_job_failed, user_job_id=user_job_id, error_message=NO_API_KEY_MESSAGE)
                 scored_jobs.append(failed_uj)
                 continue
 
             # Load active candidate facts for this user
-            user_facts = store.get_user_facts(user_id, active_only=True)
+            user_facts = await store.run(store.get_user_facts, user_id, active_only=True)
             if user_facts:
                 user_llm["user_facts"] = user_facts
 
@@ -118,7 +121,9 @@ async def process_unscored_user_jobs(
             ) as trace_ctx:
                 result = await screener.score(job=job_dict, master_resume=resume, llm_settings=user_llm)
                 trace_ctx.set_output({"score": result.score, "is_valid_job": getattr(result, "is_valid_job", True)})
-            updated_uj = store.score_user_job(user_job_id=user_job_id, result=result)
+            updated_uj = await store.run(
+                store.score_user_job, user_job_id=user_job_id, result=result, tailor=tailor is not None
+            )
             processed += 1
 
             if result.is_truncated:
@@ -135,13 +140,15 @@ async def process_unscored_user_jobs(
             if result.clean_description and result.clean_description.strip():
                 job_dict["description"] = result.clean_description.strip()
 
-            if updated_uj.get("status") == "new" and getattr(result, "is_valid_job", True):
+            if updated_uj.get("status") in {"new", "tailoring"} and getattr(result, "is_valid_job", True):
                 passed += 1
 
-                if tailor_bridge and tailor_bridge.base_url:
+                if tailor:
                     # Tailoring uses the user's tailor_* settings (own key only),
                     # not the scorer settings used for scoring.
-                    tailor_llm = store.get_user_effective_tailor(user_id, fallback=user_llm)
+                    tailor_llm = await store.run(
+                        get_user_effective_tailor, store, user_id, fallback=user_llm
+                    )
                     custom_instructions = None
                     if user_facts:
                         facts_lines = [
@@ -155,57 +162,40 @@ async def process_unscored_user_jobs(
                                 "NOTE: These constraints guide tailoring and selection only. NEVER disclose or copy sensitive private context (such as salary targets or private personal context) into public resume text.\n"
                                 + "\n".join(facts_lines)
                             )
-                    user_settings = store.get_user_settings(user_id)
-                    page_mode = user_settings.get("tailor_page_mode") or store.get_effective_setting(
-                        "tailor_page_mode", "single"
+                    user_settings = await store.run(store.get_user_settings, user_id)
+                    page_mode = user_settings.get("tailor_page_mode") or await store.run(
+                        store.get_effective_setting, "tailor_page_mode", "single"
                     )
                     tailor_resume = _with_page_mode(resume, page_mode)
                     try:
-                        tailor_res = await tailor_bridge.tailor(
-                            job=job_dict,
-                            master_resume=tailor_resume,
-                            theme="jsonresume-theme-folio",
-                            model=tailor_llm.get("model"),
-                            api_key=tailor_llm.get("api_key"),
-                            api_base=tailor_llm.get("api_base"),
-                            custom_instructions=custom_instructions,
-                            trace_config=trace_config,
-                            trace_metadata={"user_id": user_id, "job_id": job_id, "feature": "tailor"},
+                        await tailor.tailor(
+                            TailorRequest(
+                                resume=tailor_resume,
+                                job_description=job_dict.get("description") or "",
+                                theme="jsonresume-theme-folio",
+                                model=tailor_llm.get("model"),
+                                api_key=tailor_llm.get("api_key"),
+                                api_base=tailor_llm.get("api_base"),
+                                custom_instructions=custom_instructions,
+                                trace_config=trace_config,
+                            ),
+                            user_id=user_id,
+                            job_id=job_id,
                         )
-                        if tailor_res and tailor_res.status == "completed":
-                            if artifact_manager:
-                                artifact_manager.save_artifacts(
-                                    job_id=job_id,
-                                    user_id=user_id,
-                                    resume=tailor_res.resume,
-                                    pdf_base64=tailor_res.pdf_base64,
-                                    plain_text=tailor_res.plain_text,
-                                )
-
-                            tailored_resume_id = (
-                                tailor_res.task_id
-                                or f"tailored-{user_id}-{job_id}-{uuid.uuid4().hex[:8]}"
-                            )
-                            updated_uj = store.update_user_job_tailoring(
-                                user_job_id=user_job_id,
-                                tailored_resume_id=tailored_resume_id,
-                                status="tailored",
-                            )
-                            tailored += 1
-                        else:
-                            # resume-ops unavailable or failed
-                            store.update_user_job_tailoring(
-                                user_job_id=user_job_id,
-                                tailored_resume_id="",
-                                status="tailor_failed",
-                            )
+                        updated_uj = await store.run(
+                            store.update_user_job_tailoring,
+                            user_job_id=user_job_id,
+                            tailored_resume_id=f"tailored-{user_id}-{job_id}-{uuid.uuid4().hex[:8]}",
+                        )
+                        tailored += 1
                     except Exception as te:
                         logger.error(
-                            "Tailoring bridge error for user_job %s: %s",
+                            "Tailoring failed for user_job %s: %s",
                             user_job_id,
                             _log_safe(te, limit=300),
                         )
-                        store.update_user_job_tailoring(
+                        updated_uj = await store.run(
+                            store.update_user_job_tailoring,
                             user_job_id=user_job_id,
                             tailored_resume_id="",
                             status="tailor_failed",
@@ -216,7 +206,7 @@ async def process_unscored_user_jobs(
             scored_jobs.append(updated_uj)
         except Exception as e:
             logger.error("Failed to score user_job %s: %s", user_job_id, _log_safe(e, limit=300))
-            failed_uj = store.mark_user_job_failed(user_job_id=user_job_id, error_message=str(e))
+            failed_uj = await store.run(store.mark_user_job_failed, user_job_id=user_job_id, error_message=str(e))
             scored_jobs.append(failed_uj)
 
     return {
@@ -233,8 +223,7 @@ async def process_unscored_jobs(
     store: JobStore,
     screener: Screener,
     master_resume: dict[str, Any] | None = None,
-    tailor_bridge: TailorBridge | None = None,
-    artifact_manager: ArtifactManager | None = None,
+    tailor: ScoringTailor | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
     """
@@ -242,12 +231,11 @@ async def process_unscored_jobs(
     If database contains user_jobs table and unscored user_jobs, processes multi-tenant queue.
     Otherwise falls back to single-tenant jobs table.
     """
-    if store.has_user_jobs_table():
+    if await store.run(store.has_user_jobs_table):
         user_jobs_result = await process_unscored_user_jobs(
             store=store,
             screener=screener,
-            tailor_bridge=tailor_bridge,
-            artifact_manager=artifact_manager,
+            tailor=tailor,
             default_master_resume=master_resume,
             limit=limit,
         )
@@ -264,11 +252,11 @@ async def process_unscored_jobs(
 
     # Fallback to single-tenant jobs table (no-op when the shared schema has
     # not been created yet, e.g. the scorer starting before the ingest DB).
-    if not master_resume or not store.has_jobs_table():
+    if not master_resume or not await store.run(store.has_jobs_table):
         return {"processed": 0, "passed": 0, "rejected": 0, "tailored": 0, "jobs": []}
 
-    unscored_jobs = store.get_unscored_jobs(limit=limit)
-    system_settings = store.get_system_settings() if hasattr(store, "get_system_settings") else {}
+    unscored_jobs = await store.run(store.get_unscored_jobs, limit=limit)
+    system_settings = await store.run(store.get_system_settings)
     trace_config = build_trace_config_from_settings(system_settings)
     processed = 0
     passed = 0
@@ -287,7 +275,9 @@ async def process_unscored_jobs(
             ) as trace_ctx:
                 result = await screener.score(job=job, master_resume=master_resume)
                 trace_ctx.set_output({"score": result.score, "is_valid_job": getattr(result, "is_valid_job", True)})
-            updated_job = store.score_job(job_id=job_id, result=result)
+            updated_job = await store.run(
+                store.score_job, job_id=job_id, result=result, tailor=tailor is not None
+            )
             processed += 1
 
             if result.is_truncated:
@@ -303,54 +293,38 @@ async def process_unscored_jobs(
             if result.clean_description and result.clean_description.strip():
                 job["description"] = result.clean_description.strip()
 
-            if updated_job.get("status") == "new" and getattr(result, "is_valid_job", True):
+            if updated_job.get("status") in {"new", "tailoring"} and getattr(result, "is_valid_job", True):
                 passed += 1
 
-                # Step 2: Tailoring bridge if configured
-                if tailor_bridge and tailor_bridge.base_url:
-                    page_mode = store.get_effective_setting("tailor_page_mode", "single")
+                # Tailor qualifying results when enabled.
+                if tailor:
+                    page_mode = await store.run(store.get_effective_setting, "tailor_page_mode", "single")
                     tailor_resume = _with_page_mode(master_resume, page_mode)
                     try:
-                        tailor_res = await tailor_bridge.tailor(
-                            job=job,
-                            master_resume=tailor_resume,
-                            theme="jsonresume-theme-folio",
-                            trace_config=trace_config,
-                            trace_metadata={"job_id": job_id, "feature": "tailor"},
+                        await tailor.tailor(
+                            TailorRequest(
+                                resume=tailor_resume,
+                                job_description=job.get("description") or "",
+                                theme="jsonresume-theme-folio",
+                                trace_config=trace_config,
+                            ),
+                            user_id="legacy-admin",
+                            job_id=job_id,
                         )
-
-                        if tailor_res and tailor_res.status == "completed":
-                            if artifact_manager:
-                                artifact_manager.save_artifacts(
-                                    job_id=job_id,
-                                    user_id="legacy-admin",
-                                    resume=tailor_res.resume,
-                                    pdf_base64=tailor_res.pdf_base64,
-                                    plain_text=tailor_res.plain_text,
-                                )
-
-                            tailored_resume_id = (
-                                tailor_res.task_id or f"tailored-{job_id}-{uuid.uuid4().hex[:8]}"
-                            )
-                            updated_job = store.update_job_tailoring(
-                                job_id=job_id,
-                                tailored_resume_id=tailored_resume_id,
-                                status="tailored",
-                            )
-                            tailored += 1
-                        else:
-                            store.update_job_tailoring(
-                                job_id=job_id,
-                                tailored_resume_id="",
-                                status="tailor_failed",
-                            )
+                        updated_job = await store.run(
+                            store.update_job_tailoring,
+                            job_id=job_id,
+                            tailored_resume_id=f"tailored-{job_id}-{uuid.uuid4().hex[:8]}",
+                        )
+                        tailored += 1
                     except Exception as te:
                         logger.error(
-                            "Tailoring bridge error for job %s: %s",
+                            "Tailoring failed for job %s: %s",
                             job_id,
                             _log_safe(te, limit=300),
                         )
-                        store.update_job_tailoring(
+                        updated_job = await store.run(
+                            store.update_job_tailoring,
                             job_id=job_id,
                             tailored_resume_id="",
                             status="tailor_failed",
@@ -361,7 +335,7 @@ async def process_unscored_jobs(
             scored_jobs.append(updated_job)
         except Exception as e:
             logger.error("Failed to score job %s: %s", job_id, _log_safe(e, limit=300))
-            failed_job = store.mark_job_failed(job_id=job_id, error_message=str(e))
+            failed_job = await store.run(store.mark_job_failed, job_id=job_id, error_message=str(e))
             scored_jobs.append(failed_job)
 
     return {
@@ -383,16 +357,14 @@ class WorkerDaemon:
         self,
         store: JobStore,
         screener: Screener,
-        tailor_bridge: TailorBridge | None = None,
-        artifact_manager: ArtifactManager | None = None,
+        tailor: ScoringTailor | None = None,
         master_resume: dict[str, Any] | None = None,
         poll_interval_seconds: float = 10.0,
         enabled: bool = True,
     ):
         self.store = store
         self.screener = screener
-        self.tailor_bridge = tailor_bridge
-        self.artifact_manager = artifact_manager
+        self.tailor = tailor
         self.master_resume = master_resume
         self.poll_interval = max(1.0, poll_interval_seconds)
         self.enabled = enabled
@@ -414,6 +386,7 @@ class WorkerDaemon:
         self._last_run_at: int | None = None
         self._last_stats: dict[str, Any] | None = None
         self._in_flight: bool = False
+        self._recovered = False
 
     @property
     def is_running(self) -> bool:
@@ -460,16 +433,16 @@ class WorkerDaemon:
         if hasattr(client, "api_base"):
             client.api_base = settings.get("scorer_api_base") or self._default_api_base
 
-    def _sync_settings(self) -> bool:
+    async def _sync_settings(self) -> bool:
         """
         Dynamically synchronize threshold, model, and worker settings from SQLite system_settings.
         Precedence: SQLite system_settings row -> code default.
         Returns False if reading system_settings failed so the caller skips processing.
         """
         try:
-            if hasattr(self.store, "has_table") and not self.store.has_table("system_settings"):
+            if not await self.store.run(self.store.has_table, "system_settings"):
                 return True
-            settings = self.store.get_system_settings(strict=True)
+            settings = await self.store.run(self.store.get_system_settings, strict=True)
         except Exception as e:
             logger.warning("Failed to read system_settings in WorkerDaemon: %s", e)
             return False
@@ -500,7 +473,20 @@ class WorkerDaemon:
         async with self._lock:
             self._in_flight = True
             try:
-                if not self._sync_settings():
+                if not self._recovered:
+                    try:
+                        if self.store.require_existing and not await self.store.run(
+                            self.store.has_table, "system_settings"
+                        ):
+                            return {"ok": False, "status": "database_not_ready"}
+                        reset_count = await self.store.run(self.store.reset_in_flight_jobs)
+                    except sqlite3.OperationalError as exc:
+                        logger.warning("Scoring database is not ready: %s", exc)
+                        return {"ok": False, "status": "database_not_ready"}
+                    self._recovered = True
+                    if reset_count:
+                        logger.info("Reset %d in-flight jobs on worker startup", reset_count)
+                if not await self._sync_settings():
                     return {"ok": False, "status": "settings_read_error"}
                 if not self.enabled:
                     return {"ok": True, "status": "disabled"}
@@ -508,8 +494,7 @@ class WorkerDaemon:
                     store=self.store,
                     screener=self.screener,
                     master_resume=self.master_resume,
-                    tailor_bridge=self.tailor_bridge,
-                    artifact_manager=self.artifact_manager,
+                    tailor=self.tailor,
                 )
                 self._last_run_at = int(time.time() * 1000)
                 self._last_stats = result
@@ -548,11 +533,7 @@ class WorkerDaemon:
         # _sync_settings() re-reads `worker_enabled` from the database on every tick,
         # so a settings change that re-enables the worker takes effect without a restart.
 
-        # Self-healing on startup: reset stranded in-progress records
-        reset_count = self.store.reset_in_flight_jobs()
-        if reset_count > 0:
-            logger.info("WorkerDaemon self-healed %d in-flight jobs on startup", reset_count)
-
+        self._recovered = False
         self._stop_event.clear()
         self._task = asyncio.create_task(self._run_loop())
 

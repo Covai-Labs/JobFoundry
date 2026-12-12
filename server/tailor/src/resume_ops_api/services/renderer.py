@@ -217,7 +217,16 @@ class ResumeRenderer:
                 status_code=500,
                 details={"theme": theme, "binary": binary},
             ) from exc
-        _, stderr = await process.communicate()
+        try:
+            _, stderr = await process.communicate()
+        except asyncio.CancelledError:
+            if process.returncode is None:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                await process.wait()
+            raise
         if process.returncode != 0:
             raise AppError(
                 "PDF rendering failed.",

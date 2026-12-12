@@ -4,7 +4,7 @@
 // Node port of packaging/launcher.sh for the MSIX package.
 //
 // Started by the JobFoundryLauncher.exe shim (FullTrust MSIX app). Starts the three
-// localhost services (tailor, scorer, ingest), opens the browser, and keeps
+// localhost services (worker and ingest), opens the browser, and keeps
 // running until a service exits or the user stops the app.
 //
 // Data lives OUTSIDE the read-only MSIX payload in %LOCALAPPDATA%\JobFoundry
@@ -86,7 +86,7 @@ env.NODE_PATH = [
   path.join(APP_SRC, 'node_modules'),
   path.join(APP_SRC, 'node-tools', 'node_modules'),
 ].join(process.platform === 'win32' ? ';' : ':');
-env.PYTHONPATH = [path.join(APP_SRC, 'server', 'scorer'), SITE_PACKAGES].join(';');
+env.PYTHONPATH = SITE_PACKAGES;
 env.PYTHONUNBUFFERED = '1';
 env.PUPPETEER_EXECUTABLE_PATH = CHROME_BIN;
 env.PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = 'true';
@@ -111,7 +111,6 @@ env.PATH = [bundledNodeDir, bundledNodeToolsBin, inheritedPath].filter(Boolean).
 
 // Ports (all bound on localhost).
 const TAILOR_PORT = 8081;
-const SCORER_PORT = 8001;
 const INGEST_PORT = 8080;
 
 // Load user .env (API keys, model overrides, custom base URLs).
@@ -247,6 +246,8 @@ startService(
   ['-m', 'resume_ops_api'],
   {
     PORT: String(TAILOR_PORT),
+    DB_PATH,
+    ARTIFACTS_DIR: path.join(DATA_DIR, 'artifacts'),
     DEFAULT_MODEL: env.TAILOR_MODEL,
     LLM_MAX_CONCURRENCY: '1',
     JOBFOUNDRY_CVNT_JS: path.join(
@@ -260,23 +261,6 @@ startService(
     ),
   },
   openLogStream('tailor')
-);
-startService(
-  'scorer',
-  PYTHON_BIN,
-  ['-m', 'src.main'],
-  {
-    PORT: String(SCORER_PORT),
-    HOST: env.HOST,
-    DB_PATH,
-    ARTIFACTS_DIR: path.join(DATA_DIR, 'artifacts'),
-    SCORER_MODEL: env.SCORER_MODEL,
-    SCORER_PROVIDER: env.SCORER_PROVIDER,
-    SCORER_THRESHOLD: env.SCORER_THRESHOLD,
-    TAILOR_PORT: String(TAILOR_PORT),
-    TAILOR_TIMEOUT_SECONDS: env.TAILOR_TIMEOUT_SECONDS,
-  },
-  openLogStream('scorer')
 );
 startService(
   'ingest',
@@ -336,10 +320,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 
 async function main() {
   try {
-    await Promise.all([
-      waitForPort('tailor', TAILOR_PORT, 360),
-      waitForPort('scorer', SCORER_PORT, 360),
-    ]);
+    await waitForPort('tailor', TAILOR_PORT, 360);
     await waitForPort('ingest', INGEST_PORT, 60);
 
     console.log('');

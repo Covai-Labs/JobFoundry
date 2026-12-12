@@ -109,7 +109,6 @@ function Invoke-Stop {
 
     $svcs = @(
         @{ Name = 'tailor'; Marker = 'resume_ops_api' },
-        @{ Name = 'scorer'; Marker = 'src\.main' },
         @{ Name = 'ingest'; Marker = 'ingest' }
     )
     foreach ($svc in $svcs) {
@@ -137,7 +136,6 @@ function Invoke-Status {
     }
     $svcs = @(
         @{ Name = 'tailor'; Port = 8081; Marker = 'resume_ops_api' },
-        @{ Name = 'scorer'; Port = 8001; Marker = 'src\.main' },
         @{ Name = 'ingest'; Port = 8080; Marker = 'ingest' }
     )
     foreach ($svc in $svcs) {
@@ -163,7 +161,7 @@ function Invoke-Logs([string]$Service) {
     if ($Service) {
         $f = Join-Path $LOGS_DIR "$Service.log"
         if (-not (Test-Path $f)) {
-            Write-Host "[jobfoundry] ERROR: no such log: $Service (choose: tailor, scorer, ingest, launcher)" -ForegroundColor Red
+            Write-Error "No such JobFoundry log: $Service (choose: tailor, ingest, launcher)" -ErrorAction Continue
             exit 1
         }
         Get-Content -Path $f -Tail 100 -Wait

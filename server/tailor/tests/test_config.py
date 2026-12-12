@@ -33,8 +33,8 @@ class TestSettingsDefaults:
         monkeypatch.delenv("PORT", raising=False)
         monkeypatch.delenv("HOST", raising=False)
         settings = _clean_settings()
-        assert settings.host == "0.0.0.0"
-        assert settings.port == 8000
+        assert settings.host == "127.0.0.1"
+        assert settings.port == 8081
 
 
     def test_default_log_level(self) -> None:
@@ -250,10 +250,6 @@ class TestSettingsFieldValidators:
 
 class TestSettingsComputedProperties:
     """Verify computed properties derive correct values."""
-
-    def test_jobs_dir_derives_from_data_dir(self, tmp_path: Path) -> None:
-        settings = _clean_settings(data_dir=tmp_path)
-        assert settings.jobs_dir == tmp_path / "jobs"
 
     def test_schema_path_exists_and_is_json(self) -> None:
         settings = _clean_settings()

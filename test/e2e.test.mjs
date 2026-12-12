@@ -10,7 +10,7 @@ import { buildApp } from '../server/ingest/src/app.mjs';
 import { sendJobs } from '../extension/src/shared/ingest-client.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const SCORER_DIR = resolve(ROOT, 'server/scorer');
+const WORKER_DIR = resolve(ROOT, 'server/tailor');
 
 const FIXTURE_JOB = {
   title: 'Staff Distributed Systems Engineer',
@@ -79,24 +79,11 @@ test('End-to-end integration flow: extension → ingest → score → tailor →
   // Step 3: Run Fit Scorer + Tailoring worker on the DB
   const pythonScript = `
 import asyncio
-import base64
-from src.store import JobStore
-from src.screener import Screener
-from src.llm import StubLLM, ScoreResult
-from src.artifacts import ArtifactManager
-from src.tailor_bridge import TailorBridge, TailorResult
-from src.worker import process_unscored_jobs
-
-class MockTailorBridge(TailorBridge):
-    async def tailor(self, job, master_resume, theme="jsonresume-theme-folio", **kwargs):
-        sample_pdf = b"%PDF-1.4 sample rendered resume pdf bytes"
-        return TailorResult(
-            resume={"basics": {"name": "Test Candidate", "label": "Staff Engineer"}},
-            pdf_base64=base64.b64encode(sample_pdf).decode('utf-8'),
-            theme=theme,
-            plain_text="Test Candidate - Staff Engineer\\nExperience: Distributed Systems",
-            status="completed",
-        )
+from resume_ops_api.scoring.store import JobStore
+from resume_ops_api.scoring.screener import Screener
+from resume_ops_api.scoring.llm import StubLLM, ScoreResult
+from tests.scoring.fakes import fake_scoring_tailor
+from resume_ops_api.scoring.worker import process_unscored_jobs
 
 async def main():
     store = JobStore(db_path="${dbPath}")
@@ -108,8 +95,7 @@ async def main():
     )
     llm = StubLLM(default_result=score_res)
     screener = Screener(llm_client=llm)
-    artifacts = ArtifactManager(base_dir="${artifactsDir}")
-    tailor = MockTailorBridge(base_url="http://mock-resume-ops")
+    tailor = fake_scoring_tailor("${artifactsDir}")
     master_resume = {"basics": {"name": "Test Candidate"}}
 
 
@@ -118,8 +104,7 @@ async def main():
         store=store,
         screener=screener,
         master_resume=master_resume,
-        tailor_bridge=tailor,
-        artifact_manager=artifacts,
+        tailor=tailor,
     )
     print("WORKER_PROCESSED:", summary["processed"])
     print("WORKER_TAILORED:", summary["tailored"])
@@ -128,7 +113,7 @@ asyncio.run(main())
 `;
 
   const workerOutput = execFileSync('uv', ['run', 'python', '-c', pythonScript], {
-    cwd: SCORER_DIR,
+    cwd: WORKER_DIR,
     encoding: 'utf8',
   });
   assert.match(workerOutput, /WORKER_PROCESSED: 1/);
@@ -185,7 +170,7 @@ asyncio.run(main())
     headers: { authorization: `Bearer ${apiKey}` },
   });
   assert.equal(textRes.statusCode, 200);
-  assert.match(textRes.body, /Test Candidate - Staff Engineer/);
+  assert.match(textRes.body, /ATS Plain Text for Test Candidate/);
 
   // 5.5 Update Kanban status via PATCH
   const patchRes = await app.inject({

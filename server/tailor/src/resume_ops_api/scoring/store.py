@@ -1,69 +1,57 @@
+import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 import sqlite3
 import time
-from typing import Any
-from src.llm import ScoreResult
+from typing import Any, ParamSpec, TypeVar
+from resume_ops_api.scoring.llm import ScoreResult
+
+
+P = ParamSpec("P")
+T = TypeVar("T")
 
 
 class JobStore:
-    def __init__(self, db_path: str = ":memory:", threshold: int = 75):
+    def __init__(
+        self, db_path: str = ":memory:", threshold: int = 75, *, require_existing: bool = False
+    ):
         self.db_path = db_path
         self.threshold = threshold
-        if db_path != ":memory:":
-            try:
-                p = Path(db_path)
-                if p.parent and str(p.parent) != ".":
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                self.conn = sqlite3.connect(db_path, check_same_thread=False)
-            except (sqlite3.OperationalError, PermissionError, OSError):
-                fallback_path = "./data/jobfoundry.db"
-                try:
-                    Path("./data").mkdir(parents=True, exist_ok=True)
-                    self.conn = sqlite3.connect(fallback_path, check_same_thread=False)
-                    self.db_path = fallback_path
-                except Exception:
-                    self.conn = sqlite3.connect(":memory:", check_same_thread=False)
-                    self.db_path = ":memory:"
-        else:
-            self.conn = sqlite3.connect(":memory:", check_same_thread=False)
+        self.require_existing = require_existing
+        self._connection: sqlite3.Connection | None = None
+        self._lock = asyncio.Lock()
 
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA busy_timeout = 10000")
-        if self.db_path != ":memory:":
-            try:
-                self.conn.execute("PRAGMA journal_mode = WAL")
-                self.conn.execute("PRAGMA synchronous = NORMAL")
-            except Exception:
-                pass
-        self._ensure_migrations()
-
-    def _ensure_migrations(self) -> None:
-        # Keep in sync with the shared schema in server/ingest/src/db/schema.sql:
-        # user_settings must cascade with the users row so a deleted/re-created
-        # user id can never resurrect stale (potentially secret) settings.
-        self.conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_settings (
-              user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-              key TEXT NOT NULL,
-              value TEXT NOT NULL,
-              updated_at INTEGER NOT NULL,
-              PRIMARY KEY (user_id, key)
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._connection is None:
+            path = self.db_path
+            if self.require_existing:
+                path = Path(path).resolve().as_uri() + "?mode=rw"
+            conn = sqlite3.connect(
+                path, uri=self.require_existing, check_same_thread=False, timeout=10
             )
-            """
-        )
-        self.conn.commit()
-        try:
-            self.conn.execute("ALTER TABLE jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
-            self.conn.commit()
-        except sqlite3.OperationalError:
-            pass
-        try:
-            self.conn.execute("ALTER TABLE user_jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
-            self.conn.commit()
-        except sqlite3.OperationalError:
-            pass
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA foreign_keys = ON")
+                if self.db_path != ":memory:":
+                    conn.execute("PRAGMA synchronous = NORMAL")
+            except BaseException:
+                conn.close()
+                raise
+            self._connection = conn
+        return self._connection
+
+    async def run(self, operation: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> T:
+        """Run SQLite work off the event loop, serializing connection access."""
+        async with self._lock:
+            task = asyncio.create_task(asyncio.to_thread(operation, *args, **kwargs))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # Wait for SQLite to finish before releasing the connection.
+                await asyncio.gather(task, return_exceptions=True)
+                raise
 
     def init_schema(self, schema_sql: str) -> None:
         self.conn.executescript(schema_sql)
@@ -154,236 +142,10 @@ class JobStore:
         except Exception:
             return {}
 
-    def get_user_effective_llm(
-        self,
-        user_id: str,
-        defaults: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """
-        Resolves the LLM settings for a single user's scoring job.
-
-        BYOK policy: model and api_base may fall back to operator system
-        settings / instance defaults, but the api_key comes ONLY from the
-        user's own user_settings row — a shared platform key is never used.
-        """
-        defaults = defaults or {}
-        user_settings = self.get_user_settings(user_id)
-        system = self.get_system_settings()
-
-        inherit_val = user_settings.get("scorer_inherit_default")
-        if inherit_val is None:
-            inherit_val = system.get("scorer_inherit_default")
-        inherit = True if inherit_val is None else str(inherit_val).lower() in ("true", "1")
-
-        inherit_model_val = user_settings.get("scorer_inherit_model")
-        if inherit_model_val is None:
-            inherit_model_val = system.get("scorer_inherit_model")
-        inherit_model = True if inherit_model_val is None else str(inherit_model_val).lower() in ("true", "1")
-
-        def pick(primary_key: str, fallback_key: str | None = None, default: Any = None, force_primary: bool = False) -> Any:
-            first_key, second_key = (
-                (primary_key, fallback_key)
-                if (force_primary or not inherit)
-                else (fallback_key, primary_key)
-            )
-            val = user_settings.get(first_key) or system.get(first_key)
-            if val:
-                return val
-            if second_key:
-                val = user_settings.get(second_key) or system.get(second_key)
-                if val:
-                    return val
-            return default
-
-        model = pick(
-            "scorer_model",
-            "default_llm_model",
-            defaults.get("model"),
-            force_primary=(inherit and not inherit_model),
-        )
-        if model == "openrouter/free":
-            model = "openrouter/openrouter/free"
-        elif model == "openrouter/auto":
-            model = "openrouter/openrouter/auto"
-
-        # A feature that opts out of the gateway owns its credentials: key, model
-        # and base URL. It must never inherit default_llm_api_base or the gateway
-        # key, which may belong to a different provider (that mismatch sent an
-        # OpenRouter key to a self-hosted LiteLLM proxy and 401'd).
-        conn_id = None
-        if inherit:
-            conn_id = user_settings.get("gateway_connection_id") or system.get("gateway_connection_id")
-        else:
-            conn_id = (
-                user_settings.get("scorer_connection_id")
-                or system.get("scorer_connection_id")
-                or user_settings.get("gateway_connection_id")
-                or system.get("gateway_connection_id")
-            )
-        conn = self.get_connection(conn_id, user_id) if conn_id else None
-
-        if conn:
-            api_base = conn.get("base_url") or ""
-            conn_key = conn.get("api_key") or ""
-            if conn_key:
-                api_key = conn_key
-            elif inherit:
-                api_key = (
-                    user_settings.get("default_llm_api_key")
-                    or user_settings.get("scorer_api_key", "")
-                )
-            else:
-                api_key = user_settings.get("scorer_api_key") or ""
-        elif inherit:
-            api_base = pick("scorer_api_base", "default_llm_api_base", defaults.get("api_base"))
-            api_key = (
-                user_settings.get("default_llm_api_key")
-                or user_settings.get("scorer_api_key", "")
-            )
-        else:
-            api_base = (
-                user_settings.get("scorer_api_base")
-                or system.get("scorer_api_base")
-                or ""
-            )
-            api_key = user_settings.get("scorer_api_key") or ""
-
-        return {
-            "model": model,
-            "api_base": api_base,
-            "api_key": api_key,
-            "has_user_key": bool(api_key),
-        }
-
-    def get_user_effective_tailor(
-        self,
-        user_id: str,
-        fallback: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """
-        Resolves the LLM settings used for a single user's automated tailoring.
-
-        The user's tailor_* settings win; model/api_base may fall back to the
-        operator's system settings (as scoring does). The api_key NEVER falls
-        back to the operator's shared key — only the user's own tailor key, or
-        (for backward compatibility with scorer-only setup) the user's own
-        scorer key when the user has NOT overridden the tailor provider.
-
-        When a user configures their own tailor model/api_base (a custom
-        provider), the scorer key is NOT forwarded to it — mixing a provider
-        key with an unrelated endpoint is exactly what we must avoid. In that
-        case the tailor key must be explicit, so a missing one resolves to ""
-        and the worker surfaces the setup message instead.
-        """
-        fallback = fallback or {}
-        user_settings = self.get_user_settings(user_id)
-        system = self.get_system_settings()
-
-        inherit_val = user_settings.get("tailor_inherit_default")
-        if inherit_val is None:
-            inherit_val = system.get("tailor_inherit_default")
-        inherit = True if inherit_val is None else str(inherit_val).lower() in ("true", "1")
-
-        inherit_model_val = user_settings.get("tailor_inherit_model")
-        if inherit_model_val is None:
-            inherit_model_val = system.get("tailor_inherit_model")
-        inherit_model = True if inherit_model_val is None else str(inherit_model_val).lower() in ("true", "1")
-
-        tailor_key = user_settings.get("tailor_api_key")
-        default_key = user_settings.get("default_llm_api_key")
-        scorer_key = user_settings.get("scorer_api_key")
-
-        # Provider override logic:
-        # If user/system explicitly configured tailor_inherit_default, honor that setting.
-        # If no inheritance setting exists (legacy mode), infer override from tailor keys.
-        if inherit_val is not None:
-            tailor_provider_override = not inherit
-        else:
-            tailor_provider_override = any(
-                user_settings.get(k) for k in ("tailor_model", "tailor_api_base")
-            )
-
-        resolved_key = ""
-        if tailor_provider_override:
-            resolved_key = tailor_key or ""
-        elif inherit:
-            resolved_key = default_key or tailor_key or scorer_key or fallback.get("api_key", "")
-        else:
-            resolved_key = tailor_key or default_key or scorer_key or fallback.get("api_key", "")
-
-        def pick(primary_key: str, fallback_key: str | None = None, force_primary: bool = False) -> Any:
-            first_key, second_key = (
-                (primary_key, fallback_key)
-                if (tailor_provider_override or force_primary)
-                else (fallback_key, primary_key)
-            )
-            val = user_settings.get(first_key) or system.get(first_key)
-            if val:
-                return val
-            if second_key:
-                val = user_settings.get(second_key) or system.get(second_key)
-                if val:
-                    return val
-            return ""
-
-        tailor_model = pick(
-            "tailor_model",
-            "default_llm_model",
-            force_primary=(inherit and not inherit_model),
-        ) or fallback.get("model")
-        if tailor_model == "openrouter/free":
-            tailor_model = "openrouter/openrouter/free"
-        elif tailor_model == "openrouter/auto":
-            tailor_model = "openrouter/openrouter/auto"
-
-        tailor_conn_id = None
-        if inherit:
-            tailor_conn_id = user_settings.get("gateway_connection_id") or system.get("gateway_connection_id")
-        else:
-            tailor_conn_id = (
-                user_settings.get("tailor_connection_id")
-                or system.get("tailor_connection_id")
-                or user_settings.get("gateway_connection_id")
-                or system.get("gateway_connection_id")
-            )
-        conn = self.get_connection(tailor_conn_id, user_id) if tailor_conn_id else None
-
-        if conn:
-            resolved_api_base = conn.get("base_url") or ""
-            if conn.get("api_key"):
-                resolved_key = conn.get("api_key")
-        else:
-            resolved_api_base = (
-                (
-                    user_settings.get("tailor_api_base")
-                    or system.get("tailor_api_base")
-                    or ""
-                )
-                if tailor_provider_override
-                else (
-                    user_settings.get("default_llm_api_base")
-                    or system.get("default_llm_api_base")
-                    or fallback.get("api_base")
-                    or ""
-                )
-            )
-
-        return {
-            "model": tailor_model,
-            "api_base": resolved_api_base,
-            "api_key": resolved_key,
-            "has_user_tailor_key": bool(
-                (conn and resolved_key)
-                or tailor_key
-                or (not tailor_provider_override and (default_key or scorer_key))
-            ),
-        }
-
-
     def reset_in_flight_jobs(self) -> int:
         """
         Self-healing on daemon startup: reset any stuck in-flight states
-        (scoring/tailoring) back to new or ready_for_tailoring.
+        (scoring/tailoring) back to new for a fresh scoring pass.
 
         Best-effort: on a not-yet-migrated database (e.g. the scorer starting
         before the shared schema is created) missing tables are a no-op.
@@ -394,11 +156,7 @@ class JobStore:
             cur = self.conn.execute(
                 """
                 UPDATE user_jobs
-                SET status = CASE 
-                    WHEN fit_score IS NULL THEN 'new'
-                    ELSE 'new'
-                END,
-                updated_at = ?
+                SET status = 'new', fit_score = NULL, updated_at = ?
                 WHERE status IN ('scoring', 'tailoring')
                 """,
                 (now,),
@@ -409,7 +167,7 @@ class JobStore:
             cur2 = self.conn.execute(
                 """
                 UPDATE jobs
-                SET status = 'new', updated_at = ?
+                SET status = 'new', fit_score = NULL, updated_at = ?
                 WHERE status IN ('scoring', 'tailoring')
                 """,
                 (now,),
@@ -505,13 +263,13 @@ class JobStore:
         row = cursor.fetchone()
         return dict(row) if row else {}
 
-    def score_user_job(self, user_job_id: str, result: ScoreResult) -> dict[str, Any]:
+    def score_user_job(self, user_job_id: str, result: ScoreResult, *, tailor: bool = False) -> dict[str, Any]:
         now = int(time.time() * 1000)
         is_valid = getattr(result, "is_valid_job", True)
         if not is_valid:
             status = "invalid_job"
         elif result.score >= self.threshold:
-            status = "new"
+            status = "tailoring" if tailor else "new"
         else:
             status = "rejected_by_score"
 
@@ -539,11 +297,11 @@ class JobStore:
             SET fit_score = ?,
                 fit_notes = ?,
                 status = ?,
-                attempt_count = 0,
+                attempt_count = CASE WHEN ? = 'tailoring' THEN attempt_count ELSE 0 END,
                 updated_at = ?
             WHERE id = ?
             """,
-            (result.score if is_valid else None, fit_notes, status, now, user_job_id),
+            (result.score if is_valid else None, fit_notes, status, status, now, user_job_id),
         )
         self.conn.commit()
 
@@ -595,13 +353,13 @@ class JobStore:
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
 
-    def score_job(self, job_id: str, result: ScoreResult) -> dict[str, Any]:
+    def score_job(self, job_id: str, result: ScoreResult, *, tailor: bool = False) -> dict[str, Any]:
         now = int(time.time() * 1000)
         is_valid = getattr(result, "is_valid_job", True)
         if not is_valid:
             status = "invalid_job"
         elif result.score >= self.threshold:
-            status = "new"
+            status = "tailoring" if tailor else "new"
         else:
             status = "rejected_by_score"
 
@@ -613,8 +371,10 @@ class JobStore:
             "is_truncated": getattr(result, "is_truncated", False),
         })
 
-        updates = ["fit_score = ?", "fit_notes = ?", "status = ?", "attempt_count = 0", "updated_at = ?"]
+        updates = ["fit_score = ?", "fit_notes = ?", "status = ?", "updated_at = ?"]
         params = [result.score if is_valid else None, fit_notes, status, now]
+        if status != "tailoring":
+            updates.append("attempt_count = 0")
 
         if getattr(result, "clean_description", None) and result.clean_description.strip():
             updates.append("description = ?")
@@ -693,4 +453,6 @@ class JobStore:
             raise
 
     def close(self) -> None:
-        self.conn.close()
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None

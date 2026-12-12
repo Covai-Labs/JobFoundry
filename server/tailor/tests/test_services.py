@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -961,6 +962,34 @@ class TestResumeRenderer:
 
         written = json.loads((output_dir / "resume.json").read_text(encoding="utf-8"))
         assert written == resume_data
+
+    @pytest.mark.asyncio
+    async def test_cancelled_render_reaps_child(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
+        spawn = asyncio.create_subprocess_exec
+        started = asyncio.Event()
+        child = None
+
+        async def spawn_slow_renderer(*args, **kwargs):
+            nonlocal child
+            child = await spawn(sys.executable, "-c", "import time; time.sleep(60)", **kwargs)
+            started.set()
+            return child
+
+        with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", spawn_slow_renderer):
+            task = asyncio.create_task(renderer.render(
+                resume={"basics": {"name": "Test"}}, theme="jsonresume-theme-folio", output_dir=tmp_path
+            ))
+            try:
+                await asyncio.wait_for(started.wait(), timeout=5)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, timeout=5)
+                assert child is not None
+                assert child.returncode is not None
+            finally:
+                if child is not None and child.returncode is None:
+                    child.kill()
+                    await child.wait()
 
     @pytest.mark.asyncio
     async def test_render_raises_on_nonzero_returncode(self, renderer: ResumeRenderer, tmp_path: Path) -> None:

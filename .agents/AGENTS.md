@@ -36,9 +36,8 @@ This document defines behavioral constraints, critical invariants, and internal 
 Within containers and production deployments, `supervisord` coordinates services behind the public ingress port (`8080`):
 
 - **Ingest API & SPA** (`:8080`, managed by Supervisor): Serves the React SPA, SQLite DB, auth, SimHash dedup, and the task relay queue.
-- **Fit Scorer** (`:8001`, internal only): Evaluates JDs against candidate resumes.
-- **Resume Tailor** (`:8081`, internal only): LangGraph section-by-section tailoring engine (`resume_ops_api`).
-- **LLM providers**: Scorer and tailor call the explicitly configured provider endpoint directly. Set `OPENROUTER_API_BASE`, `OPENAI_BASE_URL`, or an equivalent provider base in the environment.
+- **Python Worker** (`:8081`, internal only): Scores jobs from the shared SQLite database and runs the LangGraph tailoring pipeline in the same process (`resume_ops_api`).
+- **LLM providers**: The Python worker calls the explicitly configured provider endpoint directly. Set `OPENROUTER_API_BASE`, `OPENAI_BASE_URL`, or an equivalent provider base in the environment.
 
 ### 2.2 Companion Task Relay & SSRF Guardrails
 
@@ -120,7 +119,6 @@ npm --workspace=server/ingest test
 npm --workspace=server/web test
 
 # Run Python test suites
-(cd server/scorer && uv run pytest)
 (cd server/tailor && uv run pytest)
 
 # Verify styling & linting

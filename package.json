@@ -22,7 +22,7 @@
     "sync:career-ops:check": "node scripts/sync-career-ops.mjs --check",
     "test": "npm run check:meta && node --test test/*.test.mjs && npm --workspace=server/mcp test",
     "check:meta": "node scripts/check-meta.mjs",
-    "eval:prompt": "npx promptfoo eval --config server/scorer/evals/promptfooconfig.yaml",
+    "eval:prompt": "npx promptfoo eval --config server/tailor/evals/promptfooconfig.yaml",
     "eval:view": "npx promptfoo view",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

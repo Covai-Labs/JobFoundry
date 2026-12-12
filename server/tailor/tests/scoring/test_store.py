@@ -2,8 +2,9 @@ import json
 import sqlite3
 import time
 import pytest
-from src.llm import ScoreResult
-from src.store import JobStore
+from resume_ops_api.scoring.llm import ScoreResult
+from resume_ops_api.scoring.llm_settings import get_user_effective_llm, get_user_effective_tailor
+from resume_ops_api.scoring.store import JobStore
 
 
 SCHEMA_SQL = """
@@ -190,6 +191,9 @@ def test_score_job_marks_invalid_job_when_not_real_posting(in_memory_store: JobS
 def test_get_user_effective_llm_with_named_connections(in_memory_store: JobStore):
     now = int(time.time() * 1000)
     in_memory_store.conn.execute(
+        "CREATE TABLE user_settings (user_id TEXT, key TEXT, value TEXT, updated_at INTEGER)"
+    )
+    in_memory_store.conn.execute(
         """
         CREATE TABLE IF NOT EXISTS connections (
           id TEXT PRIMARY KEY,
@@ -240,13 +244,13 @@ def test_get_user_effective_llm_with_named_connections(in_memory_store: JobStore
     )
     in_memory_store.conn.commit()
 
-    config = in_memory_store.get_user_effective_llm("u1")
+    config = get_user_effective_llm(in_memory_store, "u1")
     assert config["api_base"] == "https://api.groq.com/openai/v1"
     assert config["api_key"] == "gsk-test-groq-key"
     assert config["model"] == "groq/llama-3.3-70b-versatile"
     assert config["has_user_key"] is True
 
-    tailor_config = in_memory_store.get_user_effective_tailor("u1")
+    tailor_config = get_user_effective_tailor(in_memory_store, "u1")
     assert tailor_config["api_base"] == "https://api.groq.com/openai/v1"
     assert tailor_config["api_key"] == "gsk-test-groq-key"
 

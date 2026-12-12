@@ -1,5 +1,5 @@
 from typing import Any
-from src.llm import LLMClient, ScoreResult, StubLLM
+from resume_ops_api.scoring.llm import LLMClient, ScoreResult, StubLLM
 
 
 class Screener:

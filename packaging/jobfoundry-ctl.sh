@@ -242,13 +242,6 @@ _is_expected_proc() {
         [[ "$full_cmd" == *"resume_ops_api"* ]]
       fi
       ;;
-    scorer)
-      if [ -r "/proc/$pid/cmdline" ]; then
-        [[ "$a0" =~ ^python[0-9.]*$ ]] && [ "${argv[1]:-}" = "-m" ] && [ "${argv[2]:-}" = "src.main" ]
-      else
-        [[ "$full_cmd" == *"src.main"* ]]
-      fi
-      ;;
     ingest)
       if [ -r "/proc/$pid/cmdline" ]; then
         [[ "$a0" =~ ^node$ ]] && [[ "${argv[1]:-}" == *"ingest"* ]]
@@ -363,7 +356,7 @@ cmd_stop() {
     rm -f "$LAUNCHER_PIDFILE"
   fi
   # Belt and braces: kill any leftover service processes from pidfiles.
-  for svc in tailor scorer ingest; do
+  for svc in tailor ingest; do
     local f="$RUNTIME_DIR/$svc.pid"
     local svc_pid_info svc_pid
     svc_pid_info="$(_read_pid "$f" || true)"
@@ -394,7 +387,7 @@ cmd_status() {
     echo "[jobfoundry] launcher: not running"
   fi
   local svc port pidfile pid_info pid state
-  for svc in tailor:8081 scorer:8001 ingest:8080; do
+  for svc in tailor:8081 ingest:8080; do
     port="${svc##*:}"
     svc="${svc%%:*}"
     pidfile="$RUNTIME_DIR/$svc.pid"
@@ -424,7 +417,7 @@ cmd_logs() {
   if [ -n "$target" ]; then
     local f="$LOGS_DIR/$target.log"
     if [ ! -f "$f" ]; then
-      echo "[jobfoundry] ERROR: no such log: $target (choose: tailor, scorer, ingest, launcher)" >&2
+      echo "[jobfoundry] ERROR: no such log: $target (choose: tailor, ingest, launcher)" >&2
       return 1
     fi
     exec tail -n 100 -F "$f"

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # JobFoundry - Native Package Launcher
-# Starts all services (tailor, scorer, ingest) as background processes.
+# Starts all services (worker and ingest) as background processes.
 # Usage: Called by AppRun (AppImage) — not meant to be invoked directly.
 #        Use jobfoundry-ctl.sh for user-facing commands.
 #
-# NOTE: The tailor and scorer services call the configured LLM provider directly.
+# NOTE: The Python worker calls the configured LLM provider directly.
 # Set your provider
 # API keys (e.g. OPENROUTER_API_KEY) in "$DATA_DIR/.env".
 # ==============================================================================
@@ -118,7 +118,7 @@ PYTHON_SITE="$("$PYTHON_BIN" -c "import sysconfig; print(sysconfig.get_path('pur
 # 4. Environment setup
 # ------------------------------------------------------------------------------
 export PATH="$PKG_ROOT/usr/lib/node/bin:$NODE_TOOLS_BIN:$PKG_ROOT/usr/bin:$PATH"
-export PYTHONPATH="$APP_SRC/server/scorer:$PYTHON_SITE"
+export PYTHONPATH="$PYTHON_SITE"
 export NODE_PATH="$DATA_DIR/themes/node_modules:$APP_SRC/node_modules:$APP_SRC/node-tools/node_modules"
 # Linux: point the loader at the bundled chrome/node shared libs.
 # macOS: .dylibs resolve via install names / @rpath; never override DYLD_*
@@ -138,7 +138,6 @@ export PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Ports (internals, bound on localhost except ingest — see README).
 TAILOR_PORT=8081
-SCORER_PORT=8001
 INGEST_PORT=8080
 
 # Load user .env if it exists (API keys, model overrides, custom base URLs).
@@ -232,7 +231,7 @@ _cleanup() {
     done
     kill -KILL "$pid" 2>/dev/null || true
   done
-  rm -f "$RUNTIME_DIR/tailor.pid" "$RUNTIME_DIR/scorer.pid" "$RUNTIME_DIR/ingest.pid" 2>/dev/null || true
+  rm -f "$RUNTIME_DIR/tailor.pid" "$RUNTIME_DIR/ingest.pid" 2>/dev/null || true
   echo "[jobfoundry] All services stopped."
 }
 
@@ -264,8 +263,10 @@ _wait_for_port() {
 # ------------------------------------------------------------------------------
 echo "[jobfoundry] Starting services..."
 
-# --- 7a. Tailor (resume ops API, port 8081) ---
+# --- 7a. Python worker (scoring and tailoring, port 8081) ---
 PORT="$TAILOR_PORT" \
+DB_PATH="$DB_PATH" \
+ARTIFACTS_DIR="$ARTIFACTS_DIR" \
 DEFAULT_MODEL="${DEFAULT_MODEL:-$TAILOR_MODEL}" \
 LLM_MAX_CONCURRENCY=1 \
   "$PYTHON_BIN" -m resume_ops_api \
@@ -274,23 +275,7 @@ PIDS+=($!)
 _record_pid "$!" "$RUNTIME_DIR/tailor.pid"
 _wait_for_port "tailor" "$TAILOR_PORT" 60
 
-# --- 7b. Scorer (fit scoring, port 8001) ---
-PORT="$SCORER_PORT" \
-HOST="$HOST" \
-DB_PATH="$DB_PATH" \
-ARTIFACTS_DIR="$ARTIFACTS_DIR" \
-SCORER_MODEL="$SCORER_MODEL" \
-SCORER_PROVIDER="$SCORER_PROVIDER" \
-SCORER_THRESHOLD="$SCORER_THRESHOLD" \
-TAILOR_PORT="$TAILOR_PORT" \
-TAILOR_TIMEOUT_SECONDS="$TAILOR_TIMEOUT_SECONDS" \
-  "$PYTHON_BIN" -m src.main \
-  >> "$LOGS_DIR/scorer.log" 2>&1 &
-PIDS+=($!)
-_record_pid "$!" "$RUNTIME_DIR/scorer.pid"
-_wait_for_port "scorer" "$SCORER_PORT" 60
-
-# --- 7c. Ingest (Fastify API + SPA, port 8080) ---
+# --- 7b. Ingest (Fastify API + SPA, port 8080) ---
 PORT="$INGEST_PORT" \
 DB_PATH="$DB_PATH" \
 ARTIFACTS_DIR="$ARTIFACTS_DIR" \

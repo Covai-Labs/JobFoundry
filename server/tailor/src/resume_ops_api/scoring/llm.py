@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import time
+from contextlib import nullcontext
 from typing import Protocol, runtime_checkable, Any
 from pydantic import BaseModel, Field
 import toons
@@ -9,7 +10,7 @@ import instructor
 import litellm
 from litellm import acompletion
 
-from src.ssrf_guard import assert_safe_url, install_transport_guard
+from resume_ops_api.services.ssrf_guard import assert_safe_url, install_transport_guard
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def format_resume_for_prompt(resume: dict[str, Any]) -> str:
         return str(resume)
 
 
-from src.tracing import ensure_litellm_logger
+from resume_ops_api.services.tracing import ensure_litellm_logger
 
 
 def setup_observability():
@@ -229,10 +230,14 @@ def _is_transient_error(e: Exception) -> bool:
 
 
 class LiteLLMClient:
-    def __init__(self, model: str = "gpt-4o-mini", api_key: str | None = None, api_base: str | None = None):
+    def __init__(
+        self, model: str = "gpt-4o-mini", api_key: str | None = None, api_base: str | None = None,
+        *, semaphore: asyncio.Semaphore | None = None,
+    ):
         self.model = model
         self.api_key = api_key
         self.api_base = api_base
+        self.semaphore = semaphore
         self.client = instructor.from_litellm(acompletion, mode=instructor.Mode.MD_JSON)
 
     async def score(
@@ -311,7 +316,8 @@ class LiteLLMClient:
         max_attempts = 3
         for attempt in range(1, max_attempts + 1):
             try:
-                result: ScoreResult = await self.client.chat.completions.create(**kwargs)
+                async with self.semaphore if self.semaphore is not None else nullcontext():
+                    result: ScoreResult = await self.client.chat.completions.create(**kwargs)
                 duration_ms = (time.perf_counter() - start_time) * 1000
                 logger.info(
                     "Job %s evaluated in %.2fms: score=%d, matching=%d, missing=%d",

@@ -33,10 +33,9 @@ npm install
 
 ### 3. Set Up Python Environment
 
-Required for the scorer and tailor workers:
+Required for the Python worker:
 
 ```bash
-cd server/scorer && uv sync --dev && cd ../..
 cd server/tailor && uv sync --dev && cd ../..
 ```
 
@@ -102,7 +101,6 @@ Open an issue first for anything non-trivial so we can align on the approach bef
    ```bash
    npm run lint && npm run format:check && npm test
    npm --workspace=extension test
-   cd server/scorer && uv run pytest
    cd server/tailor && uv run pytest
    ```
 4. **Open a PR against `main`** with a clear description of what the change does and how to test it.

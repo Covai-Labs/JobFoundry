@@ -2998,11 +2998,11 @@ export function buildApp({
       ).run(now, id);
     }
 
-    // Trigger immediate worker tick on the scorer daemon
-    const scorerPort = process.env.SCORER_PORT || 8001;
-    const scorerUrl = `http://127.0.0.1:${scorerPort}/api/v1/worker/tick`;
+    // Trigger an immediate tick on the Python worker.
+    const workerPort = process.env.TAILOR_PORT || 8081;
+    const workerUrl = `http://127.0.0.1:${workerPort}/api/v1/worker/tick`;
     try {
-      await safeFetch(scorerUrl, {
+      await safeFetch(workerUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(10000),

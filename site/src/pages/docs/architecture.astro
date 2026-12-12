@@ -61,7 +61,7 @@ import { resolvePath } from '../../utils/paths.js';
 
   <h2>Stage 3: LLM Fit Scoring & Criteria Evaluation</h2>
   <p>
-    The scoring engine (<code>server/scorer/</code>) compares your master candidate profile against the job description using local LLMs (such as Llama 3 via Ollama or vLLM) or remote OpenAI-compatible endpoints.
+    The scoring engine (<code>server/tailor/</code>) compares your master candidate profile against the job description using local LLMs (such as Llama 3 via Ollama or vLLM) or remote OpenAI-compatible endpoints.
   </p>
   <ul>
     <li><strong>Strict JSON Schema:</strong> Responses must satisfy an Ajv-validated schema ensuring valid integer scores (0–100), key matched qualifications, identified gaps, and actionable interview talking points.</li>
