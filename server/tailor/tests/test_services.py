@@ -1146,16 +1146,12 @@ class TestContainerInitialization:
             llm_cache=True,
         )
 
-        with patch("resume_ops_api.services.container.Database"), \
-             patch("resume_ops_api.services.container.ResumeSchemaValidator"), \
+        with patch("resume_ops_api.services.container.ResumeSchemaValidator"), \
              patch("resume_ops_api.services.container.ThemeService"), \
              patch("resume_ops_api.services.container.ResumeRenderer"), \
-             patch("resume_ops_api.services.container.CallbackService"), \
              patch("resume_ops_api.services.container.ResumeMerger"), \
              patch("resume_ops_api.services.container.ResumeGraph"), \
-             patch("resume_ops_api.services.container.TailorOrchestrator"), \
-             patch("resume_ops_api.services.container.JobStore"), \
-             patch("resume_ops_api.services.container.AsyncJobRunner"):
+             patch("resume_ops_api.services.container.TailorOrchestrator"):
             
             container = build_container(settings)
 

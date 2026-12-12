@@ -46,11 +46,6 @@ class TestSettingsDefaults:
         settings = _clean_settings(data_dir=Path("/data"))
         assert settings.data_dir == Path("/data")
 
-    def test_default_database_url_is_none(self) -> None:
-        # Explicit None to guard against host env vars
-        settings = _clean_settings(database_url=None)
-        assert settings.database_url is None
-
     def test_default_model_names(self) -> None:
         # Explicit defaults to guard against host env vars
         settings = _clean_settings(
@@ -83,11 +78,6 @@ class TestSettingsDefaults:
         monkeypatch.delenv("MAX_CONCURRENT_JOBS", raising=False)
         settings = _clean_settings()
         assert settings.max_concurrent_jobs == 2
-
-    def test_default_callback_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("CALLBACK_TIMEOUT_SECONDS", raising=False)
-        settings = _clean_settings()
-        assert settings.callback_timeout_seconds == 5
 
     def test_default_llm_cache(self) -> None:
         settings = _clean_settings()
@@ -141,11 +131,6 @@ class TestSettingsEnvironmentOverrides:
         monkeypatch.setenv("DATA_DIR", "/custom/data")
         settings = _clean_settings()
         assert settings.data_dir == Path("/custom/data")
-
-    def test_database_url_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://user:pass@localhost/db")
-        settings = _clean_settings()
-        assert settings.database_url == "postgresql+asyncpg://user:pass@localhost/db"
 
     def test_model_names_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("STRATEGY_MODEL", "anthropic/claude-3-opus")
@@ -207,11 +192,6 @@ class TestSettingsEnvironmentOverrides:
         settings = _clean_settings()
         assert settings.max_concurrent_jobs == 4
 
-    def test_callback_timeout_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("CALLBACK_TIMEOUT_SECONDS", "10")
-        settings = _clean_settings()
-        assert settings.callback_timeout_seconds == 10
-
     def test_api_keys_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
         monkeypatch.setenv("ANTHROPIC_API_KEY", "ant-test-key")
@@ -270,20 +250,6 @@ class TestSettingsFieldValidators:
 
 class TestSettingsComputedProperties:
     """Verify computed properties derive correct values."""
-
-    def test_resolved_database_url_when_explicit(self) -> None:
-        settings = _clean_settings(database_url="postgresql+asyncpg://localhost/test")
-        assert settings.resolved_database_url == "postgresql+asyncpg://localhost/test"
-
-    def test_resolved_database_url_defaults_to_sqlite(self, tmp_path: Path) -> None:
-        settings = _clean_settings(data_dir=tmp_path)
-        expected = f"sqlite+aiosqlite:///{tmp_path / 'resume_ops.db'}"
-        assert settings.resolved_database_url == expected
-
-    def test_resolved_database_url_uses_data_dir_without_database_url(self, tmp_path: Path) -> None:
-        settings = _clean_settings(data_dir=tmp_path / "nested", database_url=None)
-        expected = f"sqlite+aiosqlite:///{tmp_path / 'nested' / 'resume_ops.db'}"
-        assert settings.resolved_database_url == expected
 
     def test_jobs_dir_derives_from_data_dir(self, tmp_path: Path) -> None:
         settings = _clean_settings(data_dir=tmp_path)

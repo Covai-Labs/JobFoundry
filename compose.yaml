@@ -37,7 +37,6 @@ services:
       TAILOR_PROVIDER: ${TAILOR_PROVIDER-openrouter}
       TAILOR_TIMEOUT_SECONDS: ${TAILOR_TIMEOUT_SECONDS-900}
       TAILOR_TIMEOUT_MS: ${TAILOR_TIMEOUT_MS-1800000}
-      DATABASE_URL: ${DATABASE_URL-}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-${TAILOR_MODEL:-openrouter/google/gemini-2.0-flash-exp:free}}
       STRATEGY_AND_BASICS_MODEL: ${STRATEGY_AND_BASICS_MODEL-}
       STRATEGY_MODEL: ${STRATEGY_MODEL-}
@@ -56,7 +55,6 @@ services:
       DEFAULT_PAGE_MODE: ${DEFAULT_PAGE_MODE-single}
       ALLOWED_THEMES: '${ALLOWED_THEMES-["jsonresume-theme-folio","jsonresume-theme-stackoverflow","jsonresume-theme-pro","jsonresume-theme-harvard-classic","jsonresume-theme-jake-technical","jsonresume-theme-awesome-professional","jsonresume-theme-compact-developer","jsonresume-theme-charter-serif","jsonresume-theme-diplomat-cv","jsonresume-theme-ledger-professional","jsonresume-theme-stewardship-cv","jsonresume-theme-europass-inspired","jsonresume-theme-first-role","jsonresume-theme-academic-classic"]}'
       MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS-2}
-      CALLBACK_TIMEOUT_SECONDS: ${CALLBACK_TIMEOUT_SECONDS-5}
       LLM_REQUEST_TIMEOUT: ${LLM_REQUEST_TIMEOUT-600}
       LLM_RATE_LIMIT_REQUESTS: ${LLM_RATE_LIMIT_REQUESTS-20}
       LLM_RATE_LIMIT_PERIOD: ${LLM_RATE_LIMIT_PERIOD-60}

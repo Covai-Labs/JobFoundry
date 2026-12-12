@@ -12,7 +12,7 @@ from resume_ops_api.api.routes import router
 from resume_ops_api.core.config import Settings, get_settings
 from resume_ops_api.core.exceptions import AppError
 from resume_ops_api.core.logging import configure_logging
-from resume_ops_api.services.container import ServiceContainer, build_container
+from resume_ops_api.services.container import build_container
 
 
 def create_app(
@@ -26,14 +26,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.container = container
-        app.state.ready = False
-        await container.start()
-        app.state.ready = True
-        try:
-            yield
-        finally:
-            app.state.ready = False
-            await container.stop()
+        container.settings.jobs_dir.mkdir(parents=True, exist_ok=True)
+        yield
 
     app = FastAPI(
         title="Resume Ops API",

@@ -146,14 +146,6 @@ class FakeRenderer:
         return pdf_path
 
 
-class FakeCallbackService:
-    def __init__(self) -> None:
-        self.deliveries: list[tuple[str, dict[str, Any]]] = []
-
-    async def deliver(self, callback_url: str, payload: dict[str, Any]) -> None:
-        self.deliveries.append((callback_url, payload))
-
-
 @pytest.fixture(autouse=True)
 def set_default_test_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEFAULT_MODEL", "test-model")
@@ -186,27 +178,19 @@ def settings(tmp_path: Path) -> Settings:
             "jsonresume-theme-even",
         ],
         default_theme="jsonresume-theme-stackoverflow",
-        database_url=f"sqlite+aiosqlite:///{tmp_path / 'resume_ops.db'}",
         default_model="openai/gpt-4o-mini",
     )
-
-
-@pytest.fixture
-def fake_callback_service() -> FakeCallbackService:
-    return FakeCallbackService()
 
 
 @pytest_asyncio.fixture
 async def client(
     settings: Settings,
     sample_resume: dict[str, Any],
-    fake_callback_service: FakeCallbackService,
 ) -> AsyncClient:
     app = create_app(
         settings,
         llm_client=FakeStructuredLLMClient(sample_resume),
         renderer=FakeRenderer(),
-        callback_service=fake_callback_service,
     )
     async with app.router.lifespan_context(app):
         transport = ASGITransport(app=app)

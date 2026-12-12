@@ -59,7 +59,6 @@ for (const dir of [
 }
 
 const DB_PATH = path.join(DATA_DIR, 'jobfoundry.db');
-const MASTER_RESUME_PATH = path.join(DATA_DIR, 'master-resume.json');
 
 // ------------------------------------------------------------------------------
 // 3. Verify bundled binaries exist
@@ -248,7 +247,6 @@ startService(
   ['-m', 'resume_ops_api'],
   {
     PORT: String(TAILOR_PORT),
-    MASTER_RESUME_PATH,
     DEFAULT_MODEL: env.TAILOR_MODEL,
     LLM_MAX_CONCURRENCY: '1',
     JOBFOUNDRY_CVNT_JS: path.join(

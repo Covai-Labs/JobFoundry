@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-import base64
 import hashlib
 import json
 import shutil
@@ -12,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from litellm import acompletion
 from resume_ops_api.api.deps import get_container
@@ -26,20 +24,12 @@ from resume_ops_api.api.models import (
     CopilotQAResponse,
     HealthResponse,
     MasterResumePreviewRequest,
-    MasterResumeStatus,
-    QueuedTaskResponse,
-    RenderRequest,
-    RenderResponse,
     TailorRequest,
     TailorResponse,
-    TaskError,
-    TaskStatusResponse,
     TestLlmRequest,
     TestLlmResponse,
-    ThemeListResponse,
 )
 from resume_ops_api.core.exceptions import AppError
-from resume_ops_api.services.ats_text import json_to_ats_text
 from resume_ops_api.services.container import ServiceContainer
 from resume_ops_api.services.ssrf_guard import assert_safe_url
 
@@ -52,28 +42,8 @@ async def healthcheck() -> HealthResponse:
 
 
 @router.get("/readyz", response_model=HealthResponse)
-async def readyz(container: ServiceContainer = Depends(get_container)) -> HealthResponse:
-    await container.database.ping()
+async def readyz() -> HealthResponse:
     return HealthResponse(status="ready")
-
-
-@router.get("/api/v1/master-resume/status", response_model=MasterResumeStatus)
-async def get_master_resume_status(container: ServiceContainer = Depends(get_container)) -> MasterResumeStatus:
-    if not container.settings.master_resume_path:
-        return MasterResumeStatus(configured=False, exists=False, valid=False, message="No master resume configured")
-    if not container.settings.master_resume_path.exists():
-        return MasterResumeStatus(configured=True, exists=False, valid=False, message="Master resume file not found")
-    if not container.master_resume:
-        return MasterResumeStatus(configured=True, exists=True, valid=False, message="Master resume is invalid")
-    return MasterResumeStatus(configured=True, exists=True, valid=True, message="Master resume loaded successfully")
-
-
-@router.get("/api/v1/themes", response_model=ThemeListResponse)
-async def list_themes(container: ServiceContainer = Depends(get_container)) -> ThemeListResponse:
-    return ThemeListResponse(
-        default_theme=container.theme_service.default_theme,
-        allowed_themes=container.theme_service.allowed_themes,
-    )
 
 
 # Preview cache policy. PDFs live in content-addressed directories under
@@ -135,19 +105,18 @@ def _prune_preview_cache(preview_root: Path) -> None:
 
 
 async def _handle_master_resume_preview(
-    resume_payload: dict[str, Any] | None,
+    resume: dict[str, Any] | None,
     theme: str | None,
     container: ServiceContainer,
 ) -> FileResponse:
-    effective_resume = resume_payload or container.master_resume
-    if not effective_resume:
+    if not resume:
         raise AppError(
-            "No master resume configured or master resume is empty.",
+            "A resume is required to render a preview.",
             code="resume_missing",
             status_code=400,
         )
     resolved_theme = container.theme_service.resolve(theme)
-    resume_hash = _compute_resume_hash(effective_resume)
+    resume_hash = _compute_resume_hash(resume)
 
     preview_root = container.settings.artifacts_dir / "master-previews"
     preview_dir = preview_root / resume_hash
@@ -168,7 +137,7 @@ async def _handle_master_resume_preview(
         with tempfile.TemporaryDirectory() as temp_dir_str:
             temp_dir = Path(temp_dir_str)
             rendered_path = await container.renderer.render(
-                resume=effective_resume,
+                resume=resume,
                 theme=resolved_theme,
                 output_dir=temp_dir,
             )
@@ -185,14 +154,6 @@ async def _handle_master_resume_preview(
     return _preview_pdf_response(pdf_path, resolved_theme)
 
 
-@router.get("/api/v1/master-resume/preview-pdf")
-async def get_master_resume_preview_pdf(
-    theme: str | None = None,
-    container: ServiceContainer = Depends(get_container),
-) -> FileResponse:
-    return await _handle_master_resume_preview(None, theme, container)
-
-
 @router.post("/api/v1/master-resume/preview-pdf")
 async def post_master_resume_preview_pdf(
     payload: MasterResumePreviewRequest | None = None,
@@ -204,75 +165,15 @@ async def post_master_resume_preview_pdf(
     return await _handle_master_resume_preview(resume_data, effective_theme, container)
 
 
-def _encode_pdf(path: Path) -> str:
-    """Read a rendered PDF and base64-encode it.
-
-    Kept synchronous so the blocking file read can run in a worker thread
-    instead of stalling the event loop.
-    """
-    return base64.b64encode(path.read_bytes()).decode("ascii")
-
-
-@router.post(
-    "/api/v1/render",
-    status_code=status.HTTP_200_OK,
-)
-async def render_resume(
-    payload: RenderRequest,
-    container: ServiceContainer = Depends(get_container),
-) -> RenderResponse:
-    """Render an existing resume to PDF with a chosen theme.
-
-    No LLM is involved, so a tailored resume can be re-styled or re-exported
-    after the fact without re-running the tailoring pipeline.
-    """
-    resume_data = payload.resume if payload.resume is not None else container.master_resume
-    if resume_data is None:
-        raise AppError(
-            "No resume supplied and no master resume is configured.",
-            code="resume_missing",
-            status_code=400,
-        )
-
-    theme = container.theme_service.resolve(payload.theme)
-    container.validator.validate(resume_data, context="render resume")
-
-    # Render into a scratch directory: ResumeRenderer writes both resume.json
-    # and output.pdf into the directory it is given, so it must never be pointed
-    # at a caller's artifact directory.
-    async with container.render_semaphore:
-        with tempfile.TemporaryDirectory(prefix="resume-render-") as scratch_dir:
-            pdf_path = await container.renderer.render(
-                resume=resume_data,
-                theme=theme,
-                output_dir=Path(scratch_dir),
-            )
-            pdf_base64 = await asyncio.to_thread(_encode_pdf, Path(pdf_path))
-
-    return RenderResponse(
-        theme=theme,
-        pdf_base64=pdf_base64,
-        plain_text=json_to_ats_text(resume_data),
-    )
-
-
 @router.post(
     "/api/v1/tailor",
-    response_model=TailorResponse | QueuedTaskResponse,
+    response_model=TailorResponse,
     status_code=status.HTTP_200_OK,
 )
 async def tailor_resume(
     payload: TailorRequest,
-    response: Response,
     container: ServiceContainer = Depends(get_container),
-) -> TailorResponse | QueuedTaskResponse:
-    if payload.resume is None:
-        if not container.master_resume:
-            raise HTTPException(status_code=400, detail="No resume provided and no master resume configured or valid")
-        resume_data = container.master_resume
-    else:
-        resume_data = payload.resume
-
+) -> TailorResponse:
     effective_model = payload.model or container.settings.strategy_and_basics_model
     if not effective_model or effective_model == "default":
         raise HTTPException(
@@ -280,32 +181,7 @@ async def tailor_resume(
             detail="No model configured. Specify model in request payload or configure DEFAULT_MODEL in settings.",
         )
 
-    # Create a new payload with the resolved resume to pass to the async job runner if needed
-    effective_payload = TailorRequest(
-        resume=resume_data,
-        job_description=payload.job_description,
-        theme=payload.theme,
-        callback_url=payload.callback_url,
-        sections=payload.sections,
-        model=payload.model,
-        api_key=payload.api_key,
-        api_base=payload.api_base,
-        style=payload.style,
-        custom_instructions=payload.custom_instructions,
-        pipeline_mode=payload.pipeline_mode,
-        enable_final_check=payload.enable_final_check,
-        final_check_model=payload.final_check_model,
-        prompt_templates=payload.prompt_templates,
-        trace_config=payload.trace_config,
-        trace_metadata=payload.trace_metadata,
-    )
-
     theme = container.theme_service.resolve(payload.theme)
-    if payload.callback_url:
-        task_id = await container.job_runner.submit(effective_payload, theme)
-        response.status_code = status.HTTP_202_ACCEPTED
-        return QueuedTaskResponse(task_id=task_id, status="queued")
-
     with trace_context(
         trace_config=payload.trace_config,
         trace_metadata=payload.trace_metadata,
@@ -319,7 +195,7 @@ async def tailor_resume(
         },
     ) as trace_ctx:
         result = await container.orchestrator.run(
-            resume=resume_data,
+            resume=payload.resume,
             job_description=payload.job_description,
             theme=theme,
             sections=payload.sections,
@@ -346,9 +222,9 @@ async def copilot_outreach(
     payload: CopilotOutreachRequest,
     container: ServiceContainer = Depends(get_container),
 ) -> CopilotOutreachResponse:
-    resume_data = payload.resume or container.master_resume
+    resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided and no master resume configured or valid")
+        raise HTTPException(status_code=400, detail="No resume provided")
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
@@ -389,9 +265,9 @@ async def copilot_qa(
     payload: CopilotQARequest,
     container: ServiceContainer = Depends(get_container),
 ) -> CopilotQAResponse:
-    resume_data = payload.resume or container.master_resume
+    resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided and no master resume configured or valid")
+        raise HTTPException(status_code=400, detail="No resume provided")
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
@@ -434,9 +310,9 @@ async def copilot_cover_letter(
     payload: CopilotCoverLetterRequest,
     container: ServiceContainer = Depends(get_container),
 ) -> CopilotCoverLetterResponse:
-    resume_data = payload.resume or container.master_resume
+    resume_data = payload.resume
     if not resume_data:
-        raise HTTPException(status_code=400, detail="No resume provided and no master resume configured or valid")
+        raise HTTPException(status_code=400, detail="No resume provided")
 
     if not (payload.model or container.settings.strategy_and_basics_model):
         raise HTTPException(
@@ -466,34 +342,6 @@ async def copilot_cover_letter(
         paragraph_3=result.paragraph_3,
         word_count=word_count,
         validation_warning=result.validation_warning,
-    )
-
-
-@router.get("/api/v1/tasks/{task_id}", response_model=TaskStatusResponse)
-async def get_task_status(
-    task_id: str,
-    container: ServiceContainer = Depends(get_container),
-) -> TaskStatusResponse:
-    job = await container.job_store.get_or_raise(task_id)
-    error = None
-    if job.error_code and job.error_message:
-        error = TaskError(code=job.error_code, message=job.error_message)
-    pdf_base64 = None
-    if job.result_pdf_path:
-        pdf_base64 = await container.orchestrator.encode_pdf(job.result_pdf_path)
-    plain_text = None
-    if job.result_resume_json:
-        plain_text = json_to_ats_text(job.result_resume_json)
-    return TaskStatusResponse(
-        task_id=job.id,
-        status=job.status,
-        created_at=job.created_at,
-        updated_at=job.updated_at,
-        resume=job.result_resume_json,
-        pdf_base64=pdf_base64,
-        plain_text=plain_text,
-        error=error,
-        theme=job.theme,
     )
 
 

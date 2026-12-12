@@ -5,12 +5,11 @@ build-backend = "hatchling.build"
 [project]
 name = "resume-ops-api"
 version = "0.1.0"
-description = "Podman-first FastAPI service for structured resume tailoring."
+description = "JobFoundry internal resume tailoring service."
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 dependencies = [
-  "aiosqlite>=0.20.0",
   "fastapi>=0.141.1",
   "httpx>=0.27.0",
   "instructor>=1.17.0",
@@ -22,14 +21,10 @@ dependencies = [
   "opik>=1.0.0",
   "pydantic>=2.13.5",
   "pydantic-settings>=2.14.2",
-  "sqlalchemy[asyncio]>=2.0.52",
   "tenacity>=9.0.0",
   "toons>=0.7.0",
   "uvicorn>=0.52.4",
 ]
-
-[project.scripts]
-resume-ops = "resume_ops_api.cli:main"
 
 [project.optional-dependencies]
 dev = [
