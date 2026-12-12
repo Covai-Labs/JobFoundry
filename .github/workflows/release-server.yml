@@ -149,6 +149,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path '.\payload\usr\share\jobfoundry\node-tools\node_modules\@deadrat\cvnt\bin\cvnt.js')) {
+            throw 'Windows payload is missing the bundled cvnt entry point'
+          }
           $kits = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory |
             Where-Object { $_.Name -as [version] } |
             Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1

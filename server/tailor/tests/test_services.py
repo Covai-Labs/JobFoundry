@@ -512,8 +512,26 @@ class TestResumeRenderer:
                 assert resolved == "fake-cvnt"
 
     @pytest.mark.asyncio
-    async def test_render_success(self, renderer: ResumeRenderer, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("bundled_node", [False, True])
+    async def test_render_success(
+        self,
+        renderer: ResumeRenderer,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        bundled_node: bool,
+    ) -> None:
         output_dir = tmp_path / "output"
+        if bundled_node:
+            binary_name = "node.exe"
+            binary = r"C:\Program Files\WindowsApps\JobFoundry\usr\lib\node\node.exe"
+            cvnt_js = r"C:\Program Files\WindowsApps\JobFoundry\app\node_modules\@deadrat\cvnt\bin\cvnt.js"
+            monkeypatch.setenv("JOBFOUNDRY_CVNT_JS", cvnt_js)
+            command = (binary, cvnt_js)
+        else:
+            binary_name = "fake-cvnt"
+            binary = "/usr/bin/fake-cvnt"
+            monkeypatch.delenv("JOBFOUNDRY_CVNT_JS", raising=False)
+            command = (binary,)
 
         async def mock_communicate():
             (output_dir / "output.pdf").write_bytes(b"%PDF-1.4 fake")
@@ -524,7 +542,7 @@ class TestResumeRenderer:
         mock_process.communicate = AsyncMock(side_effect=mock_communicate)
 
         mock_exec = AsyncMock(return_value=mock_process)
-        with patch("resume_ops_api.services.renderer.shutil.which", return_value="/usr/bin/fake-cvnt"):
+        with patch("resume_ops_api.services.renderer.shutil.which", return_value=binary) as mock_which:
             with patch("resume_ops_api.services.renderer.asyncio.create_subprocess_exec", mock_exec):
                 result = await renderer.render(
                     resume={"basics": {"name": "Test"}},
@@ -535,18 +553,19 @@ class TestResumeRenderer:
         assert result == output_dir / "output.pdf"
         assert (output_dir / "resume.json").exists()
         assert (output_dir / "output.pdf").exists()
-        # Verify cvnt arguments: [binary, export, input_path, -o, output_pdf, --theme, theme, --single-page, puppeteer_args...]
-        called_args = mock_exec.call_args[0]
-        assert called_args[0] == "/usr/bin/fake-cvnt"
-        assert called_args[1] == "export"
-        assert called_args[2] == str(output_dir / "resume.json")
-        assert called_args[3] == "-o"
-        assert called_args[4] == str(output_dir / "output.pdf")
-        assert called_args[5] == "--theme"
-        assert called_args[6] == "jsonresume-theme-folio"
-        assert called_args[7] == "--single-page"
-        assert "--puppeteer-arg=--no-sandbox" in called_args
-        assert "--puppeteer-arg=--disable-setuid-sandbox" in called_args
+        mock_which.assert_called_once_with(binary_name)
+        assert mock_exec.call_args.args == (
+            *command,
+            "export",
+            str(output_dir / "resume.json"),
+            "-o",
+            str(output_dir / "output.pdf"),
+            "--theme",
+            "jsonresume-theme-folio",
+            "--single-page",
+            "--puppeteer-arg=--no-sandbox",
+            "--puppeteer-arg=--disable-setuid-sandbox",
+        )
 
     @pytest.mark.asyncio
     async def test_render_multi_page_from_meta_uses_cvnt_without_single_page(

@@ -251,6 +251,15 @@ startService(
     MASTER_RESUME_PATH,
     DEFAULT_MODEL: env.TAILOR_MODEL,
     LLM_MAX_CONCURRENCY: '1',
+    JOBFOUNDRY_CVNT_JS: path.join(
+      APP_SRC,
+      'node-tools',
+      'node_modules',
+      '@deadrat',
+      'cvnt',
+      'bin',
+      'cvnt.js'
+    ),
   },
   openLogStream('tailor')
 );
