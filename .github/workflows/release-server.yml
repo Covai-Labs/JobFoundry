@@ -13,6 +13,10 @@ on:
         description: Submit the built MSIX to the Microsoft Store
         type: boolean
         default: false
+      check_microsoft_store_submission:
+        description: Poll the current Microsoft Store submission without uploading a package
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -473,3 +477,33 @@ jobs:
 
           msstore submission publish 9MTQBBSN2HNJ
           if ($LASTEXITCODE -ne 0) { throw "msstore submission publish failed (exit $LASTEXITCODE)" }
+
+          msstore submission poll 9MTQBBSN2HNJ
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission poll failed (exit $LASTEXITCODE)" }
+
+  check-microsoft-store-submission:
+    name: Check Microsoft Store submission
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.check_microsoft_store_submission
+    steps:
+      - name: Set up MSStore CLI
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+
+      - name: Poll Microsoft Store submission
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          msstore reconfigure `
+            --tenantId $env:MSSTORE_TENANT_ID `
+            --sellerId $env:MSSTORE_SELLER_ID `
+            --clientId $env:MSSTORE_CLIENT_ID `
+            --clientSecret $env:MSSTORE_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed (exit $LASTEXITCODE)" }
+
+          msstore submission poll 9MTQBBSN2HNJ
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission poll failed (exit $LASTEXITCODE)" }
