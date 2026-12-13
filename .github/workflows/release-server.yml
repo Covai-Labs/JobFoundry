@@ -440,5 +440,5 @@ jobs:
           if ($msix.Count -ne 1) {
             throw "Expected exactly one MSIX in .\msix-dist, found $($msix.Count)"
           }
-          msstore publish $msix[0].FullName --appId 9MTQBBSN2HNJ
+          msstore publish $msix[0].FullName --appId 9MTQBBSN2HNJ --priceId Free
           if ($LASTEXITCODE -ne 0) { throw "msstore publish failed (exit $LASTEXITCODE)" }
