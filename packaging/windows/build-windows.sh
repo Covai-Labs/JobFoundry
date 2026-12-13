@@ -87,7 +87,7 @@ download() {
 
 github_release() {
   local repo="$1" auth=()
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
     auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
   fi
   curl --proto '=https' -fsS --retry 5 --retry-delay 5 "${auth[@]}" \

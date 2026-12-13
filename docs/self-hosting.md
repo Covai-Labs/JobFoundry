@@ -40,8 +40,21 @@ results in the same database and writes tailored files under
 
 ### Breaking release
 
-The consolidated worker requires a fresh data directory. For an existing
-deployment, use a new empty volume and keep the old volume as a backup.
+The consolidated worker requires a fresh data directory. With the root Compose
+file, run `docker compose stop jobfoundry` and keep the existing volume as a
+backup. Then give the `jobfoundry-data` volume a new, unused name:
+
+```yaml
+volumes:
+  jobfoundry-data:
+    name: jobfoundry-data-fresh
+```
+
+Keep the service mount at `jobfoundry-data:/data`. Compose will create the
+empty volume when you run `docker compose up -d`. On a hosting panel, switch
+the `/data` mount to a new empty volume before redeploying. Register a new
+admin account once the dashboard is up.
+
 JobFoundry provides no migration for the previous standalone resume-ops
 database or its queued requests. The standalone CLI and async callback API
 have been removed.
@@ -218,6 +231,10 @@ podman compose up -d
 ```
 
 ## Updating
+
+If you are moving to the consolidated worker, follow the
+[fresh-volume steps](#breaking-release) before pulling and starting the new
+image.
 
 Back up the `/data` volume first, then pull the image:
 

@@ -90,11 +90,11 @@ const { ids } = ingest.json();
 assert.equal(ids.length, 1);
 
 const scored = await waitFor(async () => {
-  const score = await request(`/api/v1/jobs/${ids[0]}/score`, { body: {}, bearer });
-  const { job } = score.json();
+  const status = await request(`/api/v1/jobs/${ids[0]}`, { bearer });
+  const { job } = status.json();
   return job.fit_score === 80 && job.status === 'rejected_by_score';
-}, 15_000);
-assert.ok(scored, 'The packaged worker did not score the job using the stub provider');
+}, 30_000);
+assert.ok(scored, 'The packaged worker did not score the job automatically');
 
 const preview = await request('/api/v1/master-resume/preview-pdf?theme=jsonresume-theme-folio', {
   bearer,
@@ -108,4 +108,4 @@ assert.deepEqual(
   ['jobfoundry.db']
 );
 assert.ok(!entries.includes('jobs'), 'Unexpected jobs staging directory');
-console.log('Scoring and Folio PDF rendering passed with one jobfoundry.db.');
+console.log('Automatic scoring and Folio PDF rendering passed with one jobfoundry.db.');
