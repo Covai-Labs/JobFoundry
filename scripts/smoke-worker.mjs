@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const [baseUrl, dataDir] = process.argv.slice(2);
-assert.ok(baseUrl && dataDir, 'Usage: node scripts/smoke-worker.mjs <base-url> <data-dir>');
-
-async function request(path, { body, token } = {}) {
+// Run from the fresh data directory with both services on their packaged ports.
+async function request(path, { body, bearer } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(new URL(path, baseUrl), {
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  const response = await fetch(`http://127.0.0.1:8080${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     body: JSON.stringify(body),
     headers,
+    redirect: 'error',
     signal: AbortSignal.timeout(65_000),
   });
   if (!response.ok) {
@@ -22,40 +21,44 @@ async function request(path, { body, token } = {}) {
   return response;
 }
 
-async function waitFor(check, message, timeout) {
+async function waitFor(check, timeout) {
   const deadline = Date.now() + timeout;
   do {
-    if (await check()) return;
+    if (await check()) return true;
     await delay(500);
   } while (Date.now() < deadline);
-  throw new Error(message);
+  return false;
 }
 
-await waitFor(
-  async () => {
-    try {
-      const response = await fetch(new URL('/health', baseUrl), {
-        signal: AbortSignal.timeout(1000),
-      });
-      return response.ok && (await response.json()).ok === true;
-    } catch {
-      return false;
-    }
-  },
-  'JobFoundry did not become healthy',
-  120_000
-);
+const ready = await waitFor(async () => {
+  try {
+    const options = { signal: AbortSignal.timeout(1000), redirect: 'error' };
+    const [ingest, worker] = await Promise.all([
+      fetch('http://127.0.0.1:8080/health', options),
+      fetch('http://127.0.0.1:8081/readyz', options),
+    ]);
+    return (
+      ingest.ok &&
+      worker.ok &&
+      (await ingest.json()).ok === true &&
+      (await worker.json()).status === 'ready'
+    );
+  } catch {
+    return false;
+  }
+}, 360_000);
+assert.ok(ready, 'The ingest API and Python worker did not become ready');
 
 const registration = await request('/api/v1/auth/register', {
   body: {
     email: 'worker-smoke@example.com',
-    password: 'jobfoundry-smoke-test-password',
+    password: randomUUID(),
     name: 'Smoke Candidate',
   },
 });
-const { token, user } = await registration.json();
+const { token: bearer, user } = await registration.json();
 await request('/api/v1/resumes', {
-  token,
+  bearer,
   body: {
     title: 'Smoke Resume',
     resumeJson: {
@@ -65,7 +68,7 @@ await request('/api/v1/resumes', {
   },
 });
 const ingest = await request('/api/v1/jobs/ingest', {
-  token: user.apiKey,
+  bearer: user.apiKey,
   body: [
     {
       title: 'Software Engineer',
@@ -79,30 +82,24 @@ const ingest = await request('/api/v1/jobs/ingest', {
 const { ids } = await ingest.json();
 assert.equal(ids.length, 1);
 
-await waitFor(
-  async () => {
-    const score = await request(`/api/v1/jobs/${ids[0]}/score`, { body: {}, token });
-    const { job } = await score.json();
-    return job.fit_score === 80 && job.status === 'rejected_by_score';
-  },
-  'The packaged worker did not score the job using the stub provider',
-  15_000
-);
+const scored = await waitFor(async () => {
+  const score = await request(`/api/v1/jobs/${ids[0]}/score`, { body: {}, bearer });
+  const { job } = await score.json();
+  return job.fit_score === 80 && job.status === 'rejected_by_score';
+}, 15_000);
+assert.ok(scored, 'The packaged worker did not score the job using the stub provider');
 
 const preview = await request('/api/v1/master-resume/preview-pdf?theme=jsonresume-theme-folio', {
-  token,
+  bearer,
 });
 assert.equal(preview.headers.get('content-type'), 'application/pdf');
 const pdf = Buffer.from(await preview.arrayBuffer());
 assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
 
-const entries = await readdir(dataDir, { recursive: true });
+const entries = await readdir('.', { recursive: true });
 assert.deepEqual(
   entries.filter((name) => /\.(db|sqlite3?)$/i.test(name)),
   ['jobfoundry.db']
 );
-assert.ok(
-  !entries.includes('jobs'),
-  `Unexpected artifact staging directory: ${join(dataDir, 'jobs')}`
-);
+assert.ok(!entries.includes('jobs'), 'Unexpected jobs staging directory');
 console.log('Scoring and Folio PDF rendering passed with one jobfoundry.db.');

@@ -71,8 +71,7 @@ jobs:
           }
           trap cleanup EXIT
           "$app" start
-          "$smoke_dir/squashfs-root/usr/lib/node/bin/node" "$smoke_script" \
-            http://127.0.0.1:8080 "$XDG_DATA_HOME/jobfoundry"
+          (cd "$XDG_DATA_HOME/jobfoundry" && "$smoke_dir/squashfs-root/usr/lib/node/bin/node" "$smoke_script")
           test "$(find "$XDG_RUNTIME_DIR/jobfoundry" -name '*.pid' -exec basename {} \; | sort)" = \
             "$(printf '%s\n' ingest.pid launcher.pid tailor.pid)"
 
@@ -123,8 +122,7 @@ jobs:
           tar -xzf build/macos/output/jobfoundry-*-darwin-arm64.tar.gz -C "$SMOKE_DIR"
           trap '"$SMOKE_DIR/bin/jobfoundry" stop' EXIT
           "$SMOKE_DIR/bin/jobfoundry" start
-          "$SMOKE_DIR/usr/lib/node/bin/node" scripts/smoke-worker.mjs \
-            http://127.0.0.1:8080 "$XDG_DATA_HOME/jobfoundry"
+          (cd "$XDG_DATA_HOME/jobfoundry" && "$SMOKE_DIR/usr/lib/node/bin/node" "$GITHUB_WORKSPACE/scripts/smoke-worker.mjs")
           test "$(find "$XDG_RUNTIME_DIR/jobfoundry" -name '*.pid' -exec basename {} \; | sort)" = \
             "$(printf '%s\n' ingest.pid launcher.pid tailor.pid)"
 
@@ -202,9 +200,12 @@ jobs:
           $dataDir = Join-Path $env:LOCALAPPDATA 'JobFoundry'
           $node = (Resolve-Path 'payload/usr/lib/node/node.exe').Path
           $entryPoint = (Resolve-Path 'payload/usr/share/jobfoundry/windows/launcher.mjs').Path
+          $smokeScript = (Resolve-Path 'scripts/smoke-worker.mjs').Path
+          New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
           $launcher = Start-Process -FilePath $node -ArgumentList "`"$entryPoint`"" -PassThru -NoNewWindow
+          Push-Location $dataDir
           try {
-            & $node scripts/smoke-worker.mjs http://127.0.0.1:8080 $dataDir
+            & $node $smokeScript
             if ($LASTEXITCODE -ne 0) { throw 'JobFoundry Windows worker smoke test failed' }
             $running = @(Get-ChildItem "$dataDir/run/*.pid" -Name | Sort-Object) -join ','
             if ($running -ne 'ingest.pid,launcher.pid,tailor.pid') {
@@ -217,6 +218,7 @@ jobs:
             }
             throw
           } finally {
+            Pop-Location
             if (-not $launcher.HasExited) {
               taskkill.exe /PID $launcher.Id /T /F
             }
