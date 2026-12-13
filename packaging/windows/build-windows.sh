@@ -90,7 +90,7 @@ github_release() {
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
   fi
-  curl -fsSL --retry 5 --retry-delay 5 "${auth[@]}" \
+  curl --proto '=https' -fsS --retry 5 --retry-delay 5 "${auth[@]}" \
     "https://api.github.com/repos/astral-sh/$repo/releases/latest"
 }
 

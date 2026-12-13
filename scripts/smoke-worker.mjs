@@ -1,24 +1,37 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
+import { request as send } from 'node:http';
+import { buffer } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // Run from the fresh data directory with both services on their packaged ports.
-async function request(path, { body, bearer } = {}) {
+async function request(path, { body, bearer, port = 8080, timeout = 65_000 } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
-  const response = await fetch(`http://127.0.0.1:8080${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    body: JSON.stringify(body),
-    headers,
-    redirect: 'error',
-    signal: AbortSignal.timeout(65_000),
+  // Connect straight to loopback. The API path cannot change the destination.
+  const response = await new Promise((resolve, reject) => {
+    const outgoing = send(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path,
+        method: body === undefined ? 'GET' : 'POST',
+        headers,
+        signal: AbortSignal.timeout(timeout),
+      },
+      resolve
+    );
+    outgoing.once('error', reject);
+    outgoing.end(JSON.stringify(body));
   });
-  if (!response.ok) {
-    throw new Error(`${path} returned ${response.status}: ${await response.text()}`);
-  }
-  return response;
+  const bytes = await buffer(response);
+  assert.ok(
+    response.statusCode >= 200 && response.statusCode < 300,
+    `${path} returned ${response.statusCode}: ${bytes.toString('utf8')}`
+  );
+  return { headers: response.headers, bytes, json: () => JSON.parse(bytes.toString('utf8')) };
 }
 
 async function waitFor(check, timeout) {
@@ -32,17 +45,11 @@ async function waitFor(check, timeout) {
 
 const ready = await waitFor(async () => {
   try {
-    const options = { signal: AbortSignal.timeout(1000), redirect: 'error' };
     const [ingest, worker] = await Promise.all([
-      fetch('http://127.0.0.1:8080/health', options),
-      fetch('http://127.0.0.1:8081/readyz', options),
+      request('/health', { timeout: 1000 }),
+      request('/readyz', { port: 8081, timeout: 1000 }),
     ]);
-    return (
-      ingest.ok &&
-      worker.ok &&
-      (await ingest.json()).ok === true &&
-      (await worker.json()).status === 'ready'
-    );
+    return ingest.json().ok === true && worker.json().status === 'ready';
   } catch {
     return false;
   }
@@ -56,7 +63,7 @@ const registration = await request('/api/v1/auth/register', {
     name: 'Smoke Candidate',
   },
 });
-const { token: bearer, user } = await registration.json();
+const { token: bearer, user } = registration.json();
 await request('/api/v1/resumes', {
   bearer,
   body: {
@@ -79,12 +86,12 @@ const ingest = await request('/api/v1/jobs/ingest', {
     },
   ],
 });
-const { ids } = await ingest.json();
+const { ids } = ingest.json();
 assert.equal(ids.length, 1);
 
 const scored = await waitFor(async () => {
   const score = await request(`/api/v1/jobs/${ids[0]}/score`, { body: {}, bearer });
-  const { job } = await score.json();
+  const { job } = score.json();
   return job.fit_score === 80 && job.status === 'rejected_by_score';
 }, 15_000);
 assert.ok(scored, 'The packaged worker did not score the job using the stub provider');
@@ -92,9 +99,8 @@ assert.ok(scored, 'The packaged worker did not score the job using the stub prov
 const preview = await request('/api/v1/master-resume/preview-pdf?theme=jsonresume-theme-folio', {
   bearer,
 });
-assert.equal(preview.headers.get('content-type'), 'application/pdf');
-const pdf = Buffer.from(await preview.arrayBuffer());
-assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
+assert.equal(preview.headers['content-type'], 'application/pdf');
+assert.equal(preview.bytes.subarray(0, 5).toString('ascii'), '%PDF-');
 
 const entries = await readdir('.', { recursive: true });
 assert.deepEqual(
