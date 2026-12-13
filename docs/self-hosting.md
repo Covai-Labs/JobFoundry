@@ -50,10 +50,21 @@ volumes:
     name: jobfoundry-data-fresh
 ```
 
-Keep the service mount at `jobfoundry-data:/data`. Compose will create the
-empty volume when you run `docker compose up -d`. On a hosting panel, switch
-the `/data` mount to a new empty volume before redeploying. Register a new
-admin account once the dashboard is up.
+Before starting the new deployment, follow the
+[first-account setup](#security-the-first-account-is-the-admin). Set
+`REGISTRATION_MODE=open` if sign-ups were disabled on the old deployment.
+
+Keep the service mount at `jobfoundry-data:/data`. If you pin the image,
+change the tag to the consolidated-worker release. Pull that image before
+starting JobFoundry on the empty volume:
+
+```bash
+docker compose pull jobfoundry && docker compose up -d jobfoundry
+```
+
+Compose creates the volume at startup. On a hosting panel, stop the service,
+select the consolidated-worker image, and switch the `/data` mount to a new
+empty volume before redeploying.
 
 JobFoundry provides no migration for the previous standalone resume-ops
 database or its queued requests. The standalone CLI and async callback API
@@ -232,11 +243,10 @@ podman compose up -d
 
 ## Updating
 
-If you are moving to the consolidated worker, follow the
-[fresh-volume steps](#breaking-release) before pulling and starting the new
-image.
+For the first deployment of the consolidated worker, use the
+[fresh-volume procedure](#breaking-release).
 
-Back up the `/data` volume first, then pull the image:
+For routine updates, back up the `/data` volume first, then pull the image:
 
 ```bash
 docker compose pull
