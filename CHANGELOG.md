@@ -4,6 +4,22 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.16.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.3...v0.16.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **worker:** Start JobFoundry with a fresh data directory. The standalone resume-ops CLI, database, and callback queue were removed. Keep the previous data directory as a backup. No migration is provided.
+
+### Features
+
+* **worker:** finalize the single-database rollout ([#304](https://github.com/Covai-Labs/JobFoundry/issues/304)) ([e5ea688](https://github.com/Covai-Labs/JobFoundry/commit/e5ea688f356a80a03e06e5299db12a2b60cf8282))
+
+
+### Bug Fixes
+
+* **deps:** update all dependencies ([#302](https://github.com/Covai-Labs/JobFoundry/issues/302)) ([c2d4095](https://github.com/Covai-Labs/JobFoundry/commit/c2d409533cf5cacc61e9339d1fbdcf6c4a467467))
+
 ## [0.15.3](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.2...v0.15.3) (2026-12-12)
 
 
