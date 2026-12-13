@@ -441,14 +441,35 @@ jobs:
             throw "Expected exactly one MSIX in .\msix-dist, found $($msix.Count)"
           }
 
+          msstore publish $msix[0].FullName --appId 9MTQBBSN2HNJ --priceId Free --noCommit
+          if ($LASTEXITCODE -ne 0) { throw "msstore publish failed (exit $LASTEXITCODE)" }
+
           $submissionOutput = msstore submission get 9MTQBBSN2HNJ
           if ($LASTEXITCODE -ne 0) { throw "msstore submission get failed (exit $LASTEXITCODE)" }
           $submission = ($submissionOutput -join "`n") | ConvertFrom-Json
-          Write-Host "Current Store draft pricing and availability:"
+          if ($null -eq $submission.Pricing) {
+            throw "Store submission has no Pricing object"
+          }
+
+          $submission.Pricing.PriceId = 'Free'
+          $submission.Pricing.TrialPeriod = 'NoFreeTrial'
+          $marketPricings = $submission.Pricing.MarketSpecificPricings
+          if ($null -ne $marketPricings) {
+            foreach ($market in @($marketPricings.PSObject.Properties.Name)) {
+              $marketPricings.$market = 'Free'
+            }
+          }
+
+          Write-Host "Submitting Store pricing:"
           [pscustomobject]@{
-            Pricing = $submission.Pricing
-            Availability = $submission.Availability
+            PriceId = $submission.Pricing.PriceId
+            TrialPeriod = $submission.Pricing.TrialPeriod
+            MarketSpecificPricings = $submission.Pricing.MarketSpecificPricings
           } | ConvertTo-Json -Depth 20 | Write-Host
 
-          msstore publish $msix[0].FullName --appId 9MTQBBSN2HNJ --priceId Free
-          if ($LASTEXITCODE -ne 0) { throw "msstore publish failed (exit $LASTEXITCODE)" }
+          $updatedSubmission = $submission | ConvertTo-Json -Depth 100 -Compress
+          msstore submission update 9MTQBBSN2HNJ $updatedSubmission
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission update failed (exit $LASTEXITCODE)" }
+
+          msstore submission publish 9MTQBBSN2HNJ
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission publish failed (exit $LASTEXITCODE)" }
