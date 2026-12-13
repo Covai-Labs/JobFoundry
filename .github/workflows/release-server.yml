@@ -457,12 +457,7 @@ jobs:
 
           $submission.Pricing.PriceId = 'Free'
           $submission.Pricing.TrialPeriod = 'NoFreeTrial'
-          $marketPricings = $submission.Pricing.MarketSpecificPricings
-          if ($null -ne $marketPricings) {
-            foreach ($market in @($marketPricings.PSObject.Properties.Name)) {
-              $marketPricings.$market = 'Free'
-            }
-          }
+          $submission.Pricing.MarketSpecificPricings = @{}
 
           Write-Host "Submitting Store pricing:"
           [pscustomobject]@{
