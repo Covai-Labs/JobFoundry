@@ -82,7 +82,7 @@ jobs:
           path: build/appimage/output/*.AppImage*
 
       - name: Attach AppImage to Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: build/appimage/output/*.AppImage*
@@ -145,7 +145,7 @@ jobs:
             build/macos/output/*.sha256
 
       - name: Attach macOS tarball to Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: |
@@ -292,7 +292,7 @@ jobs:
             build/*.cer
 
       - name: Attach MSIX to Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: |
