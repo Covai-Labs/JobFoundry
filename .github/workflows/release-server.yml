@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      smoke_only:
+        description: Build and smoke-test packages without signing or publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,6 +37,44 @@ jobs:
       - name: Build AppImage
         run: bash packaging/appimage/build-appimage.sh
 
+      - name: Smoke test the AppImage and Linux launcher
+        shell: bash
+        env:
+          JOBFOUNDRY_NO_BROWSER: '1'
+          USE_STUB_LLM: '1'
+          SCORER_THRESHOLD: '100'
+          REGISTRATION_MODE: open
+          LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+        run: |
+          set -euo pipefail
+          smoke_dir=$(mktemp -d)
+          image=("$PWD"/build/appimage/output/*.AppImage)
+          smoke_script="$PWD/scripts/smoke-worker.mjs"
+          cd "$smoke_dir"
+          # Extract here because GitHub Actions job containers lack FUSE.
+          "${image[0]}" --appimage-extract > /dev/null
+          export XDG_DATA_HOME="$smoke_dir/data" XDG_RUNTIME_DIR="$smoke_dir/run"
+          mkdir "$XDG_RUNTIME_DIR"
+          app="$smoke_dir/squashfs-root/AppRun"
+          cleanup() {
+            if [ "$?" -ne 0 ]; then
+              tail -n 100 "$XDG_DATA_HOME"/jobfoundry/logs/*.log || true
+              curl -sS --max-time 15 -H 'Content-Type: application/json' \
+                --data '{"resume":{"basics":{"name":"Smoke Candidate"}}}' \
+                'http://127.0.0.1:8081/api/v1/master-resume/preview-pdf?theme=jsonresume-theme-folio' \
+                --output "$smoke_dir/preview-response" --write-out 'Worker preview HTTP %{http_code}\n' || true
+              if grep -aq '^{' "$smoke_dir/preview-response"; then
+                cat "$smoke_dir/preview-response"
+              fi
+            fi
+            "$app" stop
+          }
+          trap cleanup EXIT
+          "$app" start
+          (cd "$XDG_DATA_HOME/jobfoundry" && "$smoke_dir/squashfs-root/usr/lib/node/bin/node" "$smoke_script")
+          test "$(find "$XDG_RUNTIME_DIR/jobfoundry" -name '*.pid' -exec basename {} \; | sort)" = \
+            "$(printf '%s\n' ingest.pid launcher.pid tailor.pid)"
+
       - name: Upload AppImage (CI)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -40,7 +83,7 @@ jobs:
 
       - name: Attach AppImage to Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: build/appimage/output/*.AppImage*
 
@@ -66,28 +109,27 @@ jobs:
       - name: Smoke test macOS bundle on runner
         env:
           JOBFOUNDRY_NO_BROWSER: '1'
-          OPENROUTER_API_BASE: 'https://openrouter.ai/api/v1'
+          USE_STUB_LLM: '1'
+          SCORER_THRESHOLD: '100'
+          REGISTRATION_MODE: open
+          LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+          XDG_DATA_HOME: ${{ runner.temp }}/jf-smoke/data
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/jf-smoke/run
         run: |
           set -euo pipefail
           SMOKE_DIR="$RUNNER_TEMP/jf-smoke"
-          mkdir -p "$SMOKE_DIR"
+          mkdir -p "$XDG_RUNTIME_DIR"
           tar -xzf build/macos/output/jobfoundry-*-darwin-arm64.tar.gz -C "$SMOKE_DIR"
-          test -x "$SMOKE_DIR/bin/jobfoundry"
-          # Safe smoke test: never starts daemons, always exits 0.
-          "$SMOKE_DIR/bin/jobfoundry" status
-          # Full lifecycle on a real Mac: start all services, verify health,
-          # then stop. `start` blocks until /health is 200 (up to 180s).
-          "$SMOKE_DIR/bin/jobfoundry" start
           trap '"$SMOKE_DIR/bin/jobfoundry" stop' EXIT
-          "$SMOKE_DIR/bin/jobfoundry" status
-          curl -fsS --max-time 30 http://localhost:8080/health
-          "$SMOKE_DIR/bin/jobfoundry" stop
-          trap - EXIT
+          "$SMOKE_DIR/bin/jobfoundry" start
+          (cd "$XDG_DATA_HOME/jobfoundry" && "$SMOKE_DIR/usr/lib/node/bin/node" "$GITHUB_WORKSPACE/scripts/smoke-worker.mjs")
+          test "$(find "$XDG_RUNTIME_DIR/jobfoundry" -name '*.pid' -exec basename {} \; | sort)" = \
+            "$(printf '%s\n' ingest.pid launcher.pid tailor.pid)"
 
       - name: Dump smoke test logs on failure
         if: failure()
         run: |
-          for log in "$HOME/.local/share/jobfoundry/logs"/*.log; do
+          for log in "$RUNNER_TEMP/jf-smoke/data/jobfoundry/logs"/*.log; do
             if [ -f "$log" ]; then
               echo "=== $log ==="
               cat "$log"
@@ -104,7 +146,7 @@ jobs:
 
       - name: Attach macOS tarball to Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: |
             build/macos/output/*.tar.gz
@@ -112,13 +154,15 @@ jobs:
 
   build-windows-payload:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Build Windows MSIX payload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash packaging/windows/build-windows.sh
 
       - name: Upload Windows payload (CI)
@@ -132,9 +176,6 @@ jobs:
     needs: build-windows-payload
     permissions:
       contents: write
-    env:
-      MSIX_SIGNING_PFX: ${{ secrets.MSIX_SIGNING_PFX }}
-      MSIX_SIGNING_PFX_PASSWORD: ${{ secrets.MSIX_SIGNING_PFX_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -145,8 +186,50 @@ jobs:
           name: jobfoundry-windows-payload
           path: payload
 
-      - name: Pack and sign MSIX
+      - name: Smoke test the unpacked Windows payload
         shell: pwsh
+        env:
+          JOBFOUNDRY_NO_BROWSER: '1'
+          USE_STUB_LLM: '1'
+          SCORER_THRESHOLD: '100'
+          REGISTRATION_MODE: open
+          LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'jf-smoke'
+          $dataDir = Join-Path $env:LOCALAPPDATA 'JobFoundry'
+          $node = (Resolve-Path 'payload/usr/lib/node/node.exe').Path
+          $entryPoint = (Resolve-Path 'payload/usr/share/jobfoundry/windows/launcher.mjs').Path
+          $smokeScript = (Resolve-Path 'scripts/smoke-worker.mjs').Path
+          New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+          $launcher = Start-Process -FilePath $node -ArgumentList "`"$entryPoint`"" -PassThru -NoNewWindow
+          Push-Location $dataDir
+          try {
+            & $node $smokeScript
+            if ($LASTEXITCODE -ne 0) { throw 'JobFoundry Windows worker smoke test failed' }
+            $running = @(Get-ChildItem "$dataDir/run/*.pid" -Name | Sort-Object) -join ','
+            if ($running -ne 'ingest.pid,launcher.pid,tailor.pid') {
+              throw "Unexpected launcher PID files: $running"
+            }
+          } catch {
+            Get-ChildItem "$dataDir/logs/*.log" -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "=== $($_.Name) ==="
+              Get-Content $_.FullName
+            }
+            throw
+          } finally {
+            Pop-Location
+            if (-not $launcher.HasExited) {
+              taskkill.exe /PID $launcher.Id /T /F
+            }
+          }
+
+      - name: Pack and sign MSIX
+        if: ${{ !inputs.smoke_only }}
+        shell: pwsh
+        env:
+          MSIX_SIGNING_PFX: ${{ secrets.MSIX_SIGNING_PFX }}
+          MSIX_SIGNING_PFX_PASSWORD: ${{ secrets.MSIX_SIGNING_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           if (-not (Test-Path '.\payload\usr\share\jobfoundry\node-tools\node_modules\@deadrat\cvnt\bin\cvnt.js')) {
@@ -200,6 +283,7 @@ jobs:
           Get-ChildItem build | Format-Table Name, Length -AutoSize
 
       - name: Upload MSIX artifacts (CI)
+        if: ${{ !inputs.smoke_only }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: jobfoundry-windows-msix
@@ -209,7 +293,7 @@ jobs:
 
       - name: Attach MSIX to Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
         with:
           files: |
             build/*.msix
@@ -219,7 +303,7 @@ jobs:
     name: Bump Homebrew formula
     runs-on: ubuntu-latest
     needs: build-macos-tarballs
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -255,7 +339,7 @@ jobs:
     name: Publish Server Bundles to OpenForge FRS
     needs: [build-appimage, build-macos-tarballs, package-windows-msix]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && !inputs.smoke_only
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -298,7 +382,7 @@ jobs:
     name: Publish MSIX to Microsoft Store
     needs: package-windows-msix
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !inputs.smoke_only
     steps:
       - name: Check Microsoft Store credentials
         id: creds

@@ -151,10 +151,9 @@ fi
 PYTHON_BIN="$APPDIR/usr/lib/python/bin/python3"
 "$PYTHON_BIN" --version
 
-mkdir -p "$APPDIR/usr/lib/chrome-headless-shell"
 unzip -q -o "$WORK/$CHROME_ZIP" -d "$WORK/chrome"
-mv "$WORK/chrome/chrome-headless-shell-linux64/chrome-headless-shell" \
-  "$APPDIR/usr/lib/chrome-headless-shell/"
+# Chromium loads ICU data and other runtime files next to the executable.
+mv "$WORK/chrome/chrome-headless-shell-linux64" "$APPDIR/usr/lib/chrome-headless-shell"
 "$APPDIR/usr/lib/chrome-headless-shell/chrome-headless-shell" --version
 
 export PATH="$APPDIR/usr/lib/node/bin:$PATH"

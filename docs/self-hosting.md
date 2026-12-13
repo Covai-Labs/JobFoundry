@@ -17,8 +17,7 @@ JobFoundry ships as one container:
 | :---------------------- | :------------------------------------------------------------- |
 | Web dashboard           | React SPA at `/`                                               |
 | Ingest API              | Capture, dedup, auth, jobs, exports                            |
-| Fit scorer              | LLM scoring worker                                             |
-| Resume tailor           | LangGraph tailoring pipeline and PDF export                    |
+| Python worker           | LLM fit scoring, LangGraph resume tailoring, and PDF export     |
 | Supervisor              | Starts and monitors the processes inside the container         |
 
 The container listens on **port 8080** and exposes `GET /health`.
@@ -29,15 +28,47 @@ Everything stateful lives under **`/data`**:
 
 ```text
 /data/
-├── jobfoundry.db       # SQLite database (users, jobs, scores, settings)
+├── jobfoundry.db       # Shared SQLite database (accounts, resumes, jobs, scores, settings)
 ├── artifacts/          # tailored resumes, PDFs, ATS text, exports
-├── master-resume.json  # uploaded master resume
 └── themes/             # installed resume themes
 ```
 
-The templates mount a named volume at `/data`. Back up that **whole volume**,
-not just `jobfoundry.db`; otherwise tailored artifacts will not survive a
-restore.
+The ingest API creates and updates the schema. The Python worker stores job
+results in the same database and writes tailored files under
+`/data/artifacts/<user-id>/<job-id>/`. The templates mount a named volume at
+`/data`. Back up the **whole volume** to preserve both SQLite data and artifacts.
+
+### Breaking release
+
+The consolidated worker requires a fresh data directory. With the root Compose
+file, run `docker compose stop jobfoundry` and keep the existing volume as a
+backup. Then give the `jobfoundry-data` volume a new, unused name:
+
+```yaml
+volumes:
+  jobfoundry-data:
+    name: jobfoundry-data-fresh
+```
+
+Before starting the new deployment, follow the
+[first-account setup](#security-the-first-account-is-the-admin). Set
+`REGISTRATION_MODE=open` if sign-ups were disabled on the old deployment.
+
+Keep the service mount at `jobfoundry-data:/data`. If you pin the image,
+change the tag to the consolidated-worker release. Pull that image before
+starting JobFoundry on the empty volume:
+
+```bash
+docker compose pull jobfoundry && docker compose up -d jobfoundry
+```
+
+Compose creates the volume at startup. On a hosting panel, stop the service,
+select the consolidated-worker image, and switch the `/data` mount to a new
+empty volume before redeploying.
+
+JobFoundry provides no migration for the previous standalone resume-ops
+database or its queued requests. The standalone CLI and async callback API
+have been removed.
 
 ## Before you start
 
@@ -212,7 +243,10 @@ podman compose up -d
 
 ## Updating
 
-Back up the `/data` volume first, then pull the image:
+For the first deployment of the consolidated worker, use the
+[fresh-volume procedure](#breaking-release).
+
+For routine updates, back up the `/data` volume first, then pull the image:
 
 ```bash
 docker compose pull

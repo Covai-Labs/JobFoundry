@@ -3,8 +3,8 @@
 // JobFoundry - Windows launcher (process manager)
 // Node port of packaging/launcher.sh for the MSIX package.
 //
-// Started by the JobFoundryLauncher.exe shim (FullTrust MSIX app). Starts the three
-// localhost services (worker and ingest), opens the browser, and keeps
+// Started by the JobFoundryLauncher.exe shim (FullTrust MSIX app). Starts the
+// two localhost services (worker and ingest), opens the browser, and keeps
 // running until a service exits or the user stops the app.
 //
 // Data lives OUTSIDE the read-only MSIX payload in %LOCALAPPDATA%\JobFoundry
@@ -328,10 +328,11 @@ async function main() {
     console.log(`[jobfoundry]   Dashboard: http://localhost:${INGEST_PORT}`);
     console.log('');
 
-    // Fire-and-forget: open the default browser.
-    execFile('cmd', ['/c', 'start', '', `http://localhost:${INGEST_PORT}`], {}, (err) => {
-      if (err) console.log(`[jobfoundry] Open your browser at: http://localhost:${INGEST_PORT}`);
-    });
+    if (env.JOBFOUNDRY_NO_BROWSER !== '1') {
+      execFile('cmd', ['/c', 'start', '', `http://localhost:${INGEST_PORT}`], {}, (err) => {
+        if (err) console.log(`[jobfoundry] Open your browser at: http://localhost:${INGEST_PORT}`);
+      });
+    }
 
     // Wait for any service to exit, then shut everything down.
     await new Promise((resolve) => {

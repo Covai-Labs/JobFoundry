@@ -85,6 +85,15 @@ download() {
   curl -fsSL --retry 3 --retry-delay 5 -o "$dest" "$url"
 }
 
+github_release() {
+  local repo="$1" auth=()
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  fi
+  curl --proto '=https' -fsS --retry 5 --retry-delay 5 "${auth[@]}" \
+    "https://api.github.com/repos/astral-sh/$repo/releases/latest"
+}
+
 pyjson() {
   # usage: cmd | pyjson '<python expr on data>'
   python3 -c "import json,sys,textwrap; data = json.load(sys.stdin); exec(textwrap.dedent('''$1'''))"
@@ -136,7 +145,7 @@ export GOROOT
 export PATH="$WORK/go/bin:$PATH"
 
 # --- uv (linux) for cross-platform Python wheel resolution (SHA from API) ---
-UV_RELEASE="$(curl -fsSL --retry 5 --retry-delay 5 https://api.github.com/repos/astral-sh/uv/releases/latest)"
+UV_RELEASE="$(github_release uv)"
 UV_VERSION="${UV_VERSION:-"$(echo "$UV_RELEASE" | pyjson "print(data['tag_name'])")"}"
 UV_TGZ_URL="$(echo "$UV_RELEASE" | pyjson "print([a['browser_download_url'] for a in data['assets'] if a['name']=='uv-x86_64-unknown-linux-gnu.tar.gz'][0])")"
 UV_SHA="$(echo "$UV_RELEASE" | pyjson "print([a['digest'] for a in data['assets'] if a['name']=='uv-x86_64-unknown-linux-gnu.tar.gz'][0].split(':')[1])")"
@@ -148,7 +157,7 @@ tar -xzf "$UV_TGZ" -C "$WORK"
 UV_BIN="$WORK/uv-x86_64-unknown-linux-gnu/uv"
 
 # --- Python 3.14 (win-x64 install_only, SHA256SUMS-verified) ----------------
-PYBS_RELEASE="$(curl -fsSL --retry 5 --retry-delay 5 https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest)"
+PYBS_RELEASE="$(github_release python-build-standalone)"
 PYBS_TAG="$(echo "$PYBS_RELEASE" | pyjson "print(data['tag_name'])")"
 PY_TGZ="$(echo "$PYBS_RELEASE" | pyjson "print([a['name'] for a in data['assets'] if a['name'].startswith('cpython-${PYTHON_SERIES}.') and a['name'].endswith('x86_64-pc-windows-msvc-install_only.tar.gz')][0])")"
 echo "[windows] python-build-standalone: $PY_TGZ"

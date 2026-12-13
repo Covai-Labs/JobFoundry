@@ -1,12 +1,16 @@
 import asyncio
 import time
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from resume_ops_api.api.app import create_app
 from resume_ops_api.scoring.llm import StubLLM, ScoreResult
 from resume_ops_api.scoring.screener import Screener
 from resume_ops_api.scoring.store import JobStore
+from resume_ops_api.scoring.tailoring import ScoringTailor
 from resume_ops_api.scoring.worker import WorkerDaemon
+from tests.scoring.fakes import FakeOrchestrator, fake_scoring_tailor
 
 
 SCHEMA_SQL = """
@@ -116,13 +120,23 @@ async def test_worker_daemon_lifecycle_and_tick(store: JobStore, screener: Scree
 
 @pytest.mark.asyncio
 async def test_worker_daemon_overlap_lock(store: JobStore):
-    # Screener with simulated latency
-    class SlowStubLLM(StubLLM):
-        async def score(self, job, resume, llm_settings=None):
-            await asyncio.sleep(0.2)
-            return ScoreResult(score=80, reasoning="slow score", missing_skills=[], matching_skills=[])
+    class BlockingStubLLM(StubLLM):
+        calls = 0
 
-    slow_screener = Screener(llm_client=SlowStubLLM())
+        async def score(self, job, resume, llm_settings=None):
+            self.calls += 1
+            scoring.set()
+            await finish_score.wait()
+            return await super().score(job, resume, llm_settings)
+
+    scoring = asyncio.Event()
+    finish_score = asyncio.Event()
+    llm = BlockingStubLLM(
+        default_result=ScoreResult(
+            score=70, reasoning="Mismatch", missing_skills=[], matching_skills=[]
+        )
+    )
+    screener = Screener(llm_client=llm)
 
     # Seed user, resume, and job
     now = int(time.time() * 1000)
@@ -146,19 +160,21 @@ async def test_worker_daemon_overlap_lock(store: JobStore):
 
     daemon = WorkerDaemon(
         store=store,
-        screener=slow_screener,
+        screener=screener,
         poll_interval_seconds=10.0,
         enabled=True,
     )
 
-    # Launch two ticks concurrently
-    t1 = asyncio.create_task(daemon.tick())
-    await asyncio.sleep(0.01)  # allow t1 to acquire lock
-    t2 = asyncio.create_task(daemon.tick())
-
-    r1, r2 = await asyncio.gather(t1, t2)
-    assert r1["status"] == "completed"
-    assert r2["status"] == "already_running"
+    first_tick = asyncio.create_task(daemon.tick())
+    try:
+        await asyncio.wait_for(scoring.wait(), timeout=5)
+        assert (await daemon.tick())["status"] == "already_running"
+    finally:
+        finish_score.set()
+        result = await first_tick
+    assert result["status"] == "completed"
+    assert result["result"]["processed"] == 1
+    assert llm.calls == 1
 
 
 @pytest.mark.asyncio
@@ -184,6 +200,70 @@ async def test_worker_daemon_self_heals_on_startup(store: JobStore, screener: Sc
     row = store.conn.execute("SELECT status, fit_score FROM user_jobs WHERE id='uj1'").fetchone()
     assert row["status"] == "new"
     assert row["fit_score"] is None
+
+
+@pytest.mark.asyncio
+async def test_worker_retries_interrupted_tailoring_after_reopening_database(tmp_path, screener):
+    class InterruptedRenderer(FakeOrchestrator):
+        async def run(self, request, *, theme, output_dir):
+            (output_dir / "partial.pdf").write_bytes(b"unfinished")
+            rendering.set()
+            await asyncio.Future()
+
+    db_path = str(tmp_path / "jobfoundry.db")
+    schema_path = Path(__file__).resolve().parents[4] / "server/ingest/src/db/schema.sql"
+    store = JobStore(db_path)
+    store.init_schema(schema_path.read_text(encoding="utf-8"))
+    store.conn.executescript("""
+        INSERT INTO users (id, email, password_hash, api_key, created_at, updated_at)
+        VALUES ('u1', 'u@test.com', 'hash', 'k1', 1, 1);
+        INSERT INTO user_resumes (id, user_id, resume_json, created_at, updated_at)
+        VALUES ('r1', 'u1', '{"basics":{"name":"Candidate"}}', 1, 1);
+        INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+        VALUES ('j1', 'Engineer', 'Co', 'https://example.com/1', 'test', 'Build software', 1, 1);
+        INSERT INTO user_jobs (id, user_id, job_id, created_at, updated_at)
+        VALUES ('uj1', 'u1', 'j1', 1, 1);
+    """)
+    store.close()
+
+    rendering = asyncio.Event()
+    artifacts = tmp_path / "artifacts"
+    completed_tailor = fake_scoring_tailor(artifacts)
+    job_dir = artifacts / "u1" / "j1"
+    store = JobStore(db_path, require_existing=True)
+    daemon = WorkerDaemon(
+        store=store,
+        screener=screener,
+        tailor=ScoringTailor(InterruptedRenderer(), completed_tailor.themes, artifacts),
+        enabled=True,
+    )
+    daemon.start()
+    try:
+        await asyncio.wait_for(rendering.wait(), timeout=5)
+        assert (await daemon.tick())["status"] == "already_running"
+    finally:
+        await daemon.stop()
+        store.close()
+
+    reopened = JobStore(db_path, require_existing=True)
+    try:
+        query = "SELECT status, fit_score, tailored_resume_id FROM user_jobs WHERE id = 'uj1'"
+        assert tuple(reopened.conn.execute(query).fetchone()) == ("tailoring", 88, None)
+        assert not list(job_dir.iterdir())
+
+        restarted = WorkerDaemon(
+            store=reopened, screener=screener, tailor=completed_tailor, enabled=True
+        )
+        result = await restarted.tick()
+        assert result["result"]["tailored"] == 1
+        status, score, resume_id = reopened.conn.execute(query).fetchone()
+        assert (status, score) == ("tailored", 88)
+        assert resume_id
+        assert list(artifacts.rglob("*.pdf")) == [job_dir / "resume.pdf"]
+        assert (job_dir / "resume.pdf").read_bytes().startswith(b"%PDF-")
+        assert (await restarted.tick())["result"]["processed"] == 0
+    finally:
+        reopened.close()
 
 
 @pytest.mark.asyncio
