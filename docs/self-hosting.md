@@ -17,8 +17,7 @@ JobFoundry ships as one container:
 | :---------------------- | :------------------------------------------------------------- |
 | Web dashboard           | React SPA at `/`                                               |
 | Ingest API              | Capture, dedup, auth, jobs, exports                            |
-| Fit scorer              | LLM scoring worker                                             |
-| Resume tailor           | LangGraph tailoring pipeline and PDF export                    |
+| Python worker           | LLM fit scoring, LangGraph resume tailoring, and PDF export     |
 | Supervisor              | Starts and monitors the processes inside the container         |
 
 The container listens on **port 8080** and exposes `GET /health`.
@@ -29,15 +28,23 @@ Everything stateful lives under **`/data`**:
 
 ```text
 /data/
-├── jobfoundry.db       # SQLite database (users, jobs, scores, settings)
+├── jobfoundry.db       # Shared SQLite database (accounts, resumes, jobs, scores, settings)
 ├── artifacts/          # tailored resumes, PDFs, ATS text, exports
-├── master-resume.json  # uploaded master resume
 └── themes/             # installed resume themes
 ```
 
-The templates mount a named volume at `/data`. Back up that **whole volume**,
-not just `jobfoundry.db`; otherwise tailored artifacts will not survive a
-restore.
+The ingest API creates and updates the schema. The Python worker stores job
+results in the same database and writes tailored files under
+`/data/artifacts/<user-id>/<job-id>/`. The templates mount a named volume at
+`/data`. Back up the **whole volume** to preserve both SQLite data and artifacts.
+
+### Breaking release
+
+The consolidated worker requires a fresh data directory. For an existing
+deployment, use a new empty volume and keep the old volume as a backup.
+JobFoundry provides no migration for the previous standalone resume-ops
+database or its queued requests. The standalone CLI and async callback API
+have been removed.
 
 ## Before you start
 

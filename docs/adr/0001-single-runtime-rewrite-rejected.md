@@ -7,8 +7,9 @@
 
 ## Context
 
-JobFoundry runs three processes behind `supervisord`: the Fastify ingest API
-(`:8080`), a Python fit scorer (`:8001`), and a Python tailoring engine
+At the time of this decision, JobFoundry ran three processes behind
+`supervisord`: the Fastify ingest API (`:8080`), a Python fit scorer (`:8001`),
+and a Python tailoring engine
 (`:8081`). A review proposed replacing both Python services with TypeScript to
 obtain a single runtime, citing a Docker image reduction from ~1.8 GB to
 ~150 MB, a 7–12 day migration, and end-to-end Zod schema sharing.
@@ -32,9 +33,22 @@ Instead:
 4. Measure container size before acting on it, rather than trusting the
    proposal's arithmetic (#146, #154).
 
+## Implemented architecture
+
+[#301](https://github.com/Covai-Labs/JobFoundry/pull/301) removed the standalone
+resume-ops CLI, callback queue, and SQLite database.
+[#303](https://github.com/Covai-Labs/JobFoundry/pull/303) combined fit scoring and
+tailoring in one Python worker on loopback port 8081. The Fastify API on port
+8080 owns the schema for `jobfoundry.db`. The worker uses that database for job
+claims and results, scopes work by user, and calls the tailoring pipeline in
+process. Each user's PDFs and exports live in that user's artifact directory.
+
+The release starts from a fresh data directory. The [self-hosting guide](../self-hosting.md#breaking-release)
+describes how to keep the old data volume as a backup.
+
 ## Evidence
 
-All figures below were measured in-repo. Commands are reproducible.
+The figures and file paths below describe the repository before consolidation.
 
 ### Code distribution
 

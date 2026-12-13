@@ -115,6 +115,20 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
+          tags: jobfoundry:smoke
           platforms: linux/amd64
           cache-from: type=gha,scope=ci
           cache-to: type=gha,mode=max,scope=ci
+
+      - name: Smoke test the container worker
+        run: |
+          set -euo pipefail
+          container=$(docker run --detach \
+            --env USE_STUB_LLM=1 --env SCORER_THRESHOLD=100 \
+            --env REGISTRATION_MODE=open --env LITELLM_LOCAL_MODEL_COST_MAP=True \
+            --mount "type=bind,source=$PWD/scripts/smoke-worker.mjs,target=/tmp/smoke-worker.mjs,readonly" \
+            jobfoundry:smoke)
+          trap 'docker logs "$container"; docker rm -fv "$container"' EXIT
+          docker exec "$container" node /tmp/smoke-worker.mjs http://127.0.0.1:8080 /data
+          test "$(docker top "$container" -eo args | grep -c '^python -m resume_ops_api$')" -eq 1

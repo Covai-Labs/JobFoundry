@@ -57,7 +57,7 @@ const BOB_RESUME = {
 
 test('Multi-User End-to-End: Register → Upload JSON Resume → Multi-User Ingest → Scorer Worker → Isolated Feeds & Artifacts', async (t) => {
   const tmpDir = mkdtempSync(join(tmpdir(), 'jf-multi-user-e2e-'));
-  const dbPath = join(tmpDir, 'test-multi-user.db');
+  const dbPath = join(tmpDir, 'jobfoundry.db');
   const artifactsDir = join(tmpDir, 'artifacts');
 
   const db = openDb({ path: dbPath });
@@ -206,7 +206,7 @@ asyncio.run(main())
   );
   assert.equal(alicePdfRes.status, 200);
   const alicePdfText = await alicePdfRes.text();
-  assert.ok(alicePdfText.includes('Alice Backend'));
+  assert.match(alicePdfText, /^%PDF-.*Alice Backend/);
 
   const bobPdfRes = await fetch(
     `${serverAddress}/api/v1/jobs/${bobJobs[0].id}/artifacts/resume.pdf`,
@@ -214,5 +214,19 @@ asyncio.run(main())
   );
   assert.equal(bobPdfRes.status, 200);
   const bobPdfText = await bobPdfRes.text();
-  assert.ok(bobPdfText.includes('Bob Frontend'));
+  assert.match(bobPdfText, /^%PDF-.*Bob Frontend/);
+
+  const bobRequestsAlicesJob = await fetch(
+    `${serverAddress}/api/v1/jobs/${aliceBackend.id}/artifacts/resume.pdf`,
+    { headers: { Authorization: `Bearer ${bobToken}` } }
+  );
+  assert.equal(bobRequestsAlicesJob.status, 404);
+
+  // Alice can read the same listing as Bob, but Bob's PDF belongs only to Bob.
+  assert.equal(aliceFrontend.id, bobJobs[0].id);
+  const aliceRequestsBobsPdf = await fetch(
+    `${serverAddress}/api/v1/jobs/${aliceFrontend.id}/artifacts/resume.pdf`,
+    { headers: { Authorization: `Bearer ${aliceToken}` } }
+  );
+  assert.equal(aliceRequestsBobsPdf.status, 404);
 });
