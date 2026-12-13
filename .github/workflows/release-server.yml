@@ -59,6 +59,13 @@ jobs:
           cleanup() {
             if [ "$?" -ne 0 ]; then
               tail -n 100 "$XDG_DATA_HOME"/jobfoundry/logs/*.log || true
+              curl -sS --max-time 15 -H 'Content-Type: application/json' \
+                --data '{"resume":{"basics":{"name":"Smoke Candidate"}}}' \
+                'http://127.0.0.1:8081/api/v1/master-resume/preview-pdf?theme=jsonresume-theme-folio' \
+                --output "$smoke_dir/preview-response" --write-out 'Worker preview HTTP %{http_code}\n' || true
+              if grep -aq '^{' "$smoke_dir/preview-response"; then
+                cat "$smoke_dir/preview-response"
+              fi
             fi
             "$app" stop
           }
@@ -149,13 +156,15 @@ jobs:
 
   build-windows-payload:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Build Windows MSIX payload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash packaging/windows/build-windows.sh
 
       - name: Upload Windows payload (CI)

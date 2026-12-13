@@ -131,4 +131,4 @@ jobs:
             jobfoundry:smoke)
           trap 'docker logs "$container"; docker rm -fv "$container"' EXIT
           docker exec "$container" node /tmp/smoke-worker.mjs http://127.0.0.1:8080 /data
-          test "$(docker top "$container" -eo args | grep -c '^python -m resume_ops_api$')" -eq 1
+          test "$(docker top "$container" -eo pid,args | grep -Ec '^[[:space:]]*[0-9]+[[:space:]]+python -m resume_ops_api$')" -eq 1
