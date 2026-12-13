@@ -9,6 +9,10 @@ on:
         description: Build and smoke-test packages without signing or publishing
         type: boolean
         default: false
+      publish_microsoft_store:
+        description: Submit the built MSIX to the Microsoft Store
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -382,7 +386,7 @@ jobs:
     name: Publish MSIX to Microsoft Store
     needs: package-windows-msix
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v') && !inputs.smoke_only
+    if: (startsWith(github.ref, 'refs/tags/v') && !inputs.smoke_only) || (github.event_name == 'workflow_dispatch' && inputs.publish_microsoft_store && !inputs.smoke_only)
     steps:
       - name: Check Microsoft Store credentials
         id: creds
