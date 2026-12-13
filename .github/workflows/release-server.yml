@@ -505,5 +505,17 @@ jobs:
             --clientSecret $env:MSSTORE_CLIENT_SECRET
           if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed (exit $LASTEXITCODE)" }
 
+          $submissionOutput = msstore submission get 9MTQBBSN2HNJ
+          if ($LASTEXITCODE -ne 0) { throw "msstore submission get failed (exit $LASTEXITCODE)" }
+          $submission = ($submissionOutput -join "`n") | ConvertFrom-Json
+          Write-Host "Current Store submission availability settings:"
+          [pscustomobject]@{
+            Pricing = $submission.Pricing
+            Availability = $submission.Availability
+            Visibility = $submission.Visibility
+            TargetPublishMode = $submission.TargetPublishMode
+            TargetPublishDate = $submission.TargetPublishDate
+          } | ConvertTo-Json -Depth 20 | Write-Host
+
           msstore submission poll 9MTQBBSN2HNJ
           if ($LASTEXITCODE -ne 0) { throw "msstore submission poll failed (exit $LASTEXITCODE)" }
