@@ -5,14 +5,22 @@ import { getConfig } from '../../shared/config.ts';
 import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
 
-const panel = document.querySelector<HTMLDetailsElement>('#apply-review')!;
-const picker = document.querySelector<HTMLElement>('#apply-picker')!;
-const select = document.querySelector<HTMLSelectElement>('#apply-job')!;
-const query = document.querySelector<HTMLInputElement>('#apply-query')!;
-const scan = document.querySelector<HTMLButtonElement>('#apply-scan')!;
-const message = document.querySelector<HTMLElement>('#apply-message')!;
-const warning = document.querySelector<HTMLElement>('#apply-warning')!;
-const list = document.querySelector<HTMLUListElement>('#apply-fields')!;
+import { checkApplicationFrame } from '../../shared/apply-frame.ts';
+
+function control<T extends HTMLElement>(selector: string) {
+  const node = document.querySelector<T>(selector);
+  if (!node) throw new Error('Missing application review control ' + selector);
+  return node;
+}
+
+const panel = control<HTMLDetailsElement>('#apply-review');
+const picker = control<HTMLElement>('#apply-picker');
+const select = control<HTMLSelectElement>('#apply-job');
+const query = control<HTMLInputElement>('#apply-query');
+const scan = control<HTMLButtonElement>('#apply-scan');
+const message = control<HTMLElement>('#apply-message');
+const warning = control<HTMLElement>('#apply-warning');
+const list = control<HTMLUListElement>('#apply-fields');
 let jobs: TrackedJob[] = [];
 let generation = 0;
 let searchId = 0;
@@ -35,26 +43,36 @@ function clearJobs() {
   reset('Search for a tracked job or review the form on its own.');
 }
 
-document.querySelector('#apply-search')!.addEventListener('submit', async (event) => {
+control('#apply-search').addEventListener('submit', (event) => {
   event.preventDefault();
+  void searchJobs();
+});
+
+async function searchJobs() {
   clearJobs();
   const id = searchId;
   message.textContent = 'Searching tracked jobs…';
   try {
     const { serverUrl, apiKey } = await getConfig();
     if (id !== searchId) return;
-    if (!serverUrl || !apiKey) return reset('Connect your dashboard to search tracked jobs.');
+    if (!serverUrl || !apiKey) {
+      reset('Connect your dashboard to search tracked jobs.');
+      return;
+    }
     const params = new URLSearchParams({
       search: query.value.trim(),
       limit: '25',
       sort_by: 'updated_at',
     });
-    const response = await fetch(serverUrl.replace(/\/+$/, '') + '/api/v1/jobs?' + params, {
-      headers: { Authorization: 'Bearer ' + apiKey },
-      redirect: 'error',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(10000),
-    });
+    const response = await fetch(
+      serverUrl.replace(/\/+$/, '') + '/api/v1/jobs?' + params.toString(),
+      {
+        headers: { Authorization: 'Bearer ' + apiKey },
+        redirect: 'error',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(10000),
+      }
+    );
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (id !== searchId) return;
@@ -65,7 +83,10 @@ document.querySelector('#apply-search')!.addEventListener('submit', async (event
       status,
       url,
     }));
-    if (!jobs.length) return reset('No tracked jobs found. Try another title or company.');
+    if (!jobs.length) {
+      reset('No tracked jobs found. Try another title or company.');
+      return;
+    }
     select.add(new Option('Choose a job', ''));
     for (const job of jobs)
       select.add(new Option(job.title + ' · ' + job.company + ' (' + job.status + ')', job.id));
@@ -78,9 +99,11 @@ document.querySelector('#apply-search')!.addEventListener('submit', async (event
   } catch {
     if (id === searchId) reset('Could not load tracked jobs. Check your dashboard connection.');
   }
-});
+}
 
-select.addEventListener('change', () => reset('Review the active tab to compare this job.'));
+select.addEventListener('change', () => {
+  reset('Review the active tab to compare this job.');
+});
 query.addEventListener('input', clearJobs);
 browser.storage.onChanged.addListener((changes) => {
   if (changes['jobfoundry-config']) clearJobs();
@@ -101,20 +124,26 @@ async function inspectFrames(tabId: number, request: number) {
   // Discover the actual ATS frame after redirects. No page text or stored job data is injected.
   const frames = await browser.scripting.executeScript({
     target: { tabId, allFrames: true },
-    func: () =>
-      location.protocol === 'https:' &&
-      /\.(greenhouse\.io|lever\.co|ashbyhq\.com)$/.test(location.hostname),
+    func: checkApplicationFrame,
   });
   if (request !== generation) return [];
+  if (frames.some((frame) => frame.result === 'login')) {
+    reset('Sign in on the employer site, then review again.');
+    return [];
+  }
+  if (frames.some((frame) => frame.result === 'captcha')) {
+    reset('Complete the CAPTCHA yourself, then review again.');
+    return [];
+  }
   const results = [];
   for (const { frameId, result } of frames) {
-    if (!result) continue;
+    if (result !== 'application') continue;
     const form = await sendMessage('content:inspectApplicationForm', undefined, {
       tabId,
       frameId,
     }).catch(() => null);
     if (request !== generation) return [];
-    if (form && (form.fields.length || form.stop)) results.push(form);
+    if (form?.fields.length) results.push(form);
   }
   return results;
 }
@@ -132,10 +161,6 @@ function renderReview(results: Awaited<ReturnType<typeof inspectFrames>>) {
   warning.textContent = job
     ? jobWarning(job, form.key)
     : 'No tracked job selected. Posting identity is unverified.';
-  if (form.stop) {
-    message.textContent = form.stop;
-    return;
-  }
   const missing = form.fields.filter((f) => f.state === 'Missing').length;
   const remaining =
     missing === 1 ? '1 required field is blank.' : `${missing} required fields are blank.`;
@@ -163,8 +188,10 @@ async function inspect() {
   try {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (request !== generation) return;
-    if (!tab?.id || !tab.url?.startsWith('https://'))
-      return reset('Open a supported HTTPS application form first.');
+    if (!tab?.id || !tab.url?.startsWith('https://')) {
+      reset('Open a supported HTTPS application form first.');
+      return;
+    }
     const tabId = tab.id;
     reviewedTab = tabId;
     const results = await inspectFrames(tabId, request);
@@ -176,4 +203,6 @@ async function inspect() {
     if (request === generation) scan.disabled = false;
   }
 }
-scan.addEventListener('click', inspect);
+scan.addEventListener('click', () => {
+  void inspect();
+});

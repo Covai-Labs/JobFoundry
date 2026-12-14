@@ -1,22 +1,14 @@
+import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 import { postingKey } from '../../shared/apply-review.ts';
 import { extractForm } from '../../background/vendored/apply/web/src/lib/apply/extract.ts';
 import { isSensitiveQuestion } from '../../background/vendored/apply/web/src/lib/apply/sensitive-questions.mjs';
-
-function visible(selector: string) {
-  return Array.from(document.querySelectorAll<HTMLElement>(selector)).some(
-    (el) => el.getClientRects().length && getComputedStyle(el).visibility === 'visible'
-  );
-}
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 function populated(el: Control) {
   if (el instanceof HTMLSelectElement) {
     return Array.from(el.selectedOptions).some(
-      (option) =>
-        option.value.trim() &&
-        !option.disabled &&
-        !/^(?:select|choose)\b|^--/i.test(option.text.trim())
+      (option) => Boolean(option.value.trim()) && !option.disabled
     );
   }
   if (el instanceof HTMLInputElement) {
@@ -30,17 +22,7 @@ function populated(el: Control) {
 export async function inspectApplicationForm() {
   const host = location.hostname;
   const key = postingKey(location.href);
-  if (!key) return null;
-  if (
-    visible(
-      'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile'
-    )
-  ) {
-    return { host, key, stop: 'Complete the CAPTCHA yourself, then review again.', fields: [] };
-  }
-  if (visible('input[type=password],input[autocomplete="one-time-code"]')) {
-    return { host, key, stop: 'Sign in on the employer site, then review again.', fields: [] };
-  }
+  if (!key || checkApplicationFrame() !== 'application') return null;
   const context = {
     evaluate: <T>(read: () => T) => Promise.resolve().then(read),
     url: () => location.href,
@@ -79,7 +61,8 @@ export async function inspectApplicationForm() {
 }
 
 function fieldState(elements: Control[], required: boolean, combobox?: boolean) {
-  if (!elements.length || combobox || elements.every((el) => el.disabled)) return 'Check manually';
+  if (!elements.length || combobox === true || elements.every((el) => el.disabled))
+    return 'Check manually';
   if (elements.some(populated)) return 'Filled';
   return required ? 'Missing' : 'Optional';
 }

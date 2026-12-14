@@ -21,7 +21,7 @@ try {
           body: `<form>
       <label>Email<input type="email" required value="private@example.org"></label>
       <label>Password<input type="password" hidden value="secret"></label>
-      <label>City<select><option>Choose</option><option>Chennai</option><option>Mumbai</option></select></label>
+      <label>City<select required><option value="">Choose</option><option>Chennai</option><option>Mumbai</option></select></label>
       <label>Resume<input type="file" required></label>
       <button type="submit">Submit</button>
     </form>`,
@@ -107,6 +107,12 @@ try {
       true
     );
   }
+  assert.match(await rows.nth(1).textContent(), /Missing/);
+  await page
+    .locator('select')
+    .evaluate((el) => el.add(new Option('Choose not to disclose', 'decline', true, true)));
+  await review();
+  assert.match(await rows.nth(1).textContent(), /Filled/);
   await page.locator('input[type=password]').evaluate((el) => (el.hidden = false));
   await review();
   assert.equal(await rows.count(), 0);
@@ -123,36 +129,48 @@ try {
   await page.evaluate(() => {
     const label = document.createElement('label');
     label.append('Phone', document.createElement('input'));
-    document.body.replaceChildren(label);
+    const completed = document.createElement('input');
+    completed.type = 'hidden';
+    completed.name = 'h-captcha-response';
+    completed.value = 'fixture';
+    document.body.append(completed, label);
   });
   await review();
   assert.equal(await rows.count(), 1);
   assert.match(await rows.first().textContent(), /Phone/);
   await page.unrouteAll();
+  const leverHtml =
+    '<label>Name<input required></label><a href="https://jobs.ashbyhq.com/acme/xyz/application">Continue</a>';
+  const employerHtml = '<iframe src="https://jobs.lever.co/acme/xyz/apply"></iframe>';
+  const ashbyHtml = '<form><label>Portfolio<input type=url></label></form>';
   await page.route('**/*', (route) => {
     const path = new URL(route.request().url());
-    if (path.hostname === 'jobs.lever.co')
-      return route.fulfill({
-        contentType: 'text/html',
-        body: '<label>Name<input required></label><a href="https://jobs.ashbyhq.com/acme/xyz/application">Continue</a>',
-      });
-    return route.fulfill({
-      contentType: 'text/html',
-      body:
-        path.hostname === 'employer.invalid'
-          ? '<iframe src="https://jobs.lever.co/acme/xyz/apply"></iframe>'
-          : '<form><label>Portfolio<input type=url></label></form>',
-    });
+    const pages = new Map([
+      ['jobs.lever.co', leverHtml],
+      ['employer.invalid', employerHtml],
+      ['jobs.ashbyhq.com', ashbyHtml],
+    ]);
+    const html = pages.get(path.hostname);
+    return html ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort();
   });
   await page.goto('https://employer.invalid/jobs');
   const frame = page.frameLocator('iframe');
   await frame.getByText('Continue').waitFor();
   await review();
-  assert.match(await sidebar.locator('#apply-message').textContent(), /jobs\.lever\.co/);
+  assert.match(await sidebar.locator('#apply-message').textContent(), /^jobs\.lever\.co · /);
+  await page.evaluate(() => {
+    const login = document.createElement('input');
+    login.type = 'password';
+    document.body.append(login);
+  });
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /Sign in/);
+  assert.equal(await rows.count(), 0);
+  await page.locator('input[type=password]').evaluate((el) => el.remove());
   await frame.getByText('Continue').click();
   await frame.getByText('Portfolio').waitFor();
   await review();
-  assert.match(await sidebar.locator('#apply-message').textContent(), /jobs\.ashbyhq\.com/);
+  assert.match(await sidebar.locator('#apply-message').textContent(), /^jobs\.ashbyhq\.com · /);
   assert.match(await sidebar.locator('#apply-warning').textContent(), /Different posting/);
   assert.equal(await rows.count(), 1);
   // Exercise the toolbar popup document with the employer tab still active.
