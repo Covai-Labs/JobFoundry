@@ -6,13 +6,12 @@ export function createReviewControls() {
   const search = document.createElement('form');
   search.id = 'apply-search';
   const label = document.createElement('label');
-  const queryId = 'apply-query';
-  label.htmlFor = queryId;
+  label.htmlFor = 'apply-query';
   label.textContent = 'Find a tracked job';
   const row = document.createElement('div');
   row.className = 'apply-row';
   const query = document.createElement('input');
-  query.id = queryId;
+  query.id = 'apply-query';
   query.type = 'search';
   query.placeholder = 'Title or company';
   query.maxLength = 120;
