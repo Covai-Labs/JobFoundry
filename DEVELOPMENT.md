@@ -134,6 +134,12 @@ npm --workspace=server/web test
 
 ## Application form extraction
 
+Open the extension sidebar and expand **Review an application** on a Greenhouse,
+Lever or Ashby form. Search for a tracked role, select it and click **Review current tab**.
+You can also review without selecting a role. Run the review again after edits,
+navigation or a new form step. This snapshot reports field status without filling,
+uploading or submitting anything. Login and CAPTCHA prompts require manual action.
+
 The extension mirrors selected career-ops Apply modules and tests under
 `extension/src/background/vendored/apply/`. Update the allowlist in
 `extension/scripts/vendor-apply.mjs` and keep browser adaptations in

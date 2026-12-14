@@ -111,6 +111,28 @@
         </div>
       </div>
 
+      <details class="apply-review" id="apply-review">
+        <summary>Review an application</summary>
+        <form id="apply-search">
+          <label for="apply-query">Find a tracked job</label>
+          <div class="apply-row">
+            <input id="apply-query" type="search" placeholder="Title or company" maxlength="120" />
+            <button class="btn btn-secondary">Search</button>
+          </div>
+        </form>
+        <label for="apply-job" id="apply-picker" hidden
+          >Tracked job
+          <select id="apply-job"></select>
+        </label>
+        <button type="button" class="btn btn-secondary" id="apply-scan">Review current tab</button>
+        <p id="apply-message" role="status" aria-live="polite">
+          Open a Greenhouse, Lever or Ashby form. Review reads field status without filling or
+          submitting.
+        </p>
+        <p id="apply-warning" role="alert"></p>
+        <ul id="apply-fields"></ul>
+      </details>
+
       <!-- Quick Toggles -->
       <div class="toggles-list">
         <label class="toggle-row">
@@ -142,6 +164,6 @@
       </footer>
     </main>
 
-    <script type="module" src="../popup/main.ts"></script>
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>
