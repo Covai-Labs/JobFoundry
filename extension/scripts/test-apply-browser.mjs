@@ -58,13 +58,13 @@ try {
   await worker.evaluate(() =>
     globalThis.chrome.storage.sync.set({
       'jobfoundry-config': {
-        serverUrl: 'https://dashboard.invalid',
+        serverUrl: 'https://dashboard.invalid/base///',
         apiKey: 'fixture',
         passiveMode: false,
       },
     })
   );
-  await sidebar.route('https://dashboard.invalid/**', (route) =>
+  await sidebar.route('https://dashboard.invalid/base/api/v1/jobs?**', (route) =>
     route.fulfill({
       json: {
         jobs: [{ id: '1', title: 'Engineer', company: 'Fixture', status: 'applied', url }],
@@ -89,7 +89,7 @@ try {
   assert.match(await rows.first().textContent(), /Filled/);
   assert.match(await rows.last().textContent(), /Missing/);
   assert.match(await sidebar.locator('#apply-warning').textContent(), /Already marked applied/);
-  for (const colorScheme of ['light', 'dark']) {
+  async function verifyTheme(colorScheme) {
     await sidebar.emulateMedia({ colorScheme });
     if (process.env.APPLY_SCREENSHOTS)
       await sidebar.screenshot({
@@ -107,6 +107,8 @@ try {
       true
     );
   }
+  await verifyTheme('light');
+  await verifyTheme('dark');
   assert.match(await rows.nth(1).textContent(), /Missing/);
   await page
     .locator('select')
@@ -180,6 +182,19 @@ try {
   assert.match(await popup.locator('#apply-fields').textContent(), /Portfolio/);
   assert.match(await popup.locator('#apply-warning').textContent(), /No tracked job/);
   assert.equal(await frame.locator('input').inputValue(), '');
+  await page.evaluate(() => {
+    const extra = document.createElement('iframe');
+    extra.src = 'https://jobs.lever.co/acme/other/apply';
+    document.body.append(extra);
+  });
+  await page.frameLocator('iframe').last().getByText('Continue').waitFor();
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /Multiple forms/);
+  assert.equal(await rows.count(), 0);
+  await page.locator('iframe').evaluateAll((frames) => frames.forEach((frame) => frame.remove()));
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /No accessible application/);
+  assert.equal(await rows.count(), 0);
   console.log('Bundled Apply extraction, popup and sidebar passed in Chromium.');
 } finally {
   await context.close();

@@ -1,24 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'wxt';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
-  vite: () => ({
-    plugins: [
-      {
-        name: 'application-review-markup',
-        async transformIndexHtml(html) {
-          if (!html.includes('<!-- application-review -->')) return html;
-          const markup = await readFile(
-            new URL('./src/shared/application-review.html', import.meta.url),
-            'utf8'
-          );
-          return html.replace('<!-- application-review -->', () => markup);
-        },
-      },
-    ],
-  }),
   manifestVersion: 3,
   zip: {
     artifactTemplate: '{{name}}-{{browser}}{{modeSuffix}}.zip',

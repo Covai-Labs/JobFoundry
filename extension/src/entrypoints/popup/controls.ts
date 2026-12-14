@@ -4,7 +4,8 @@ import { browser } from 'wxt/browser';
 import { getConfig } from '../../shared/config.ts';
 import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
-
+import reviewHtml from '../../shared/application-review.html?raw';
+import type { inspectApplicationForm } from '../../content/apply/extract.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 
 function control<T extends HTMLElement>(selector: string) {
@@ -12,6 +13,10 @@ function control<T extends HTMLElement>(selector: string) {
   if (!node) throw new Error('Missing application review control ' + selector);
   return node;
 }
+
+// Only parse the packaged template. Page and tracker strings use textContent.
+const markup = new DOMParser().parseFromString(reviewHtml, 'text/html');
+control('#application-review').replaceWith(...Array.from(markup.body.children));
 
 const panel = control<HTMLDetailsElement>('#apply-review');
 const picker = control<HTMLElement>('#apply-picker');
@@ -64,16 +69,19 @@ async function searchJobs() {
       limit: '25',
       sort_by: 'updated_at',
     });
-    const response = await fetch(
-      serverUrl.replace(/\/+$/, '') + '/api/v1/jobs?' + params.toString(),
-      {
-        headers: { Authorization: 'Bearer ' + apiKey },
-        redirect: 'error',
-        credentials: 'omit',
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-    if (!response.ok) throw new Error();
+    const endpoint = new URL(serverUrl);
+    const path = endpoint.pathname;
+    let end = path.length;
+    while (end && path[end - 1] === '/') end--;
+    endpoint.pathname = path.slice(0, end) + '/api/v1/jobs';
+    endpoint.search = params.toString();
+    const response = await fetch(endpoint, {
+      headers: { Authorization: 'Bearer ' + apiKey },
+      redirect: 'error',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Job search failed with HTTP ' + response.status);
     const data = await response.json();
     if (id !== searchId) return;
     jobs = data.jobs.map(({ id, title, company, status, url }: TrackedJob) => ({
@@ -120,43 +128,46 @@ browser.tabs.onUpdated.addListener((id, change) => {
   if (id === reviewedTab && (change.url || change.status === 'loading')) invalidate();
 });
 
-async function inspectFrames(tabId: number, request: number) {
+type ApplicationForm = NonNullable<Awaited<ReturnType<typeof inspectApplicationForm>>>;
+
+async function inspectFrames(tabId: number, request: number): Promise<ApplicationForm | undefined> {
   // Discover the actual ATS frame after redirects. No page text or stored job data is injected.
   const frames = await browser.scripting.executeScript({
     target: { tabId, allFrames: true },
     func: checkApplicationFrame,
   });
-  if (request !== generation) return [];
+  if (request !== generation) return;
   if (frames.some((frame) => frame.result === 'login')) {
     reset('Sign in on the employer site, then review again.');
-    return [];
+    return;
   }
   if (frames.some((frame) => frame.result === 'captcha')) {
     reset('Complete the CAPTCHA yourself, then review again.');
-    return [];
+    return;
   }
-  const results = [];
+  let match: ApplicationForm | undefined;
   for (const { frameId, result } of frames) {
     if (result !== 'application') continue;
     const form = await sendMessage('content:inspectApplicationForm', undefined, {
       tabId,
       frameId,
     }).catch(() => null);
-    if (request !== generation) return [];
-    if (form?.fields.length) results.push(form);
+    if (request !== generation) return;
+    if (!form?.fields.length) continue;
+    if (match) {
+      reset('Multiple forms found. Open the intended form in its own tab.');
+      return;
+    }
+    match = form;
   }
-  return results;
+  if (!match)
+    reset(
+      'No accessible application form found. Open the Greenhouse, Lever or Ashby form directly and try again.'
+    );
+  return match;
 }
 
-function renderReview(results: Awaited<ReturnType<typeof inspectFrames>>) {
-  const form = results.at(0);
-  if (!form || results.length > 1) {
-    message.textContent =
-      results.length > 1
-        ? 'Multiple forms found. Open the intended form in its own tab.'
-        : 'No accessible application form found. Open the Greenhouse, Lever or Ashby form directly and try again.';
-    return;
-  }
+function renderReview(form: ApplicationForm) {
   const job = jobs.find((item) => item.id === select.value);
   warning.textContent = job
     ? jobWarning(job, form.key)
@@ -194,8 +205,8 @@ async function inspect() {
     }
     const tabId = tab.id;
     reviewedTab = tabId;
-    const results = await inspectFrames(tabId, request);
-    if (request === generation) renderReview(results);
+    const form = await inspectFrames(tabId, request);
+    if (request === generation && form) renderReview(form);
   } catch {
     if (request === generation)
       reset('This page cannot be inspected. Open the application directly or reload the tab.');

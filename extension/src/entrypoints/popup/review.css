@@ -14,6 +14,7 @@
 .apply-review form,
 .apply-review label:not([hidden]),
 #apply-scan,
+#apply-message,
 .apply-review p:not(:empty) {
   display: block;
   margin-top: 0.75rem;
