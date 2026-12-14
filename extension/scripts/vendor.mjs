@@ -156,7 +156,7 @@ for (const p of [join(SRC, 'providers'), join(SRC, 'tests', 'providers'), join(S
   }
 }
 
-syncApply(SRC, join(VENDORED_DST, 'apply'));
+await syncApply(SRC, join(VENDORED_DST, 'apply'));
 
 mkdirSync(PROVIDERS_DST, { recursive: true });
 rmSync(TESTS_DST, { recursive: true, force: true });

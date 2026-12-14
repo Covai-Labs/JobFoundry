@@ -4,7 +4,7 @@ import { extractForm } from '../../background/vendored/apply/web/src/lib/apply/e
 // DOM callback and URL are needed. Never interpret strings or page messages.
 export async function inspectApplicationForm() {
   const context = {
-    evaluate: async <T>(read: () => T) => read(),
+    evaluate: <T>(read: () => T) => Promise.resolve().then(read),
     url: () => location.href,
   };
   const { fields } = await extractForm(context as Parameters<typeof extractForm>[0]);

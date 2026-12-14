@@ -83,11 +83,11 @@ function checkExtraExtensionFiles() {
 
 const applyDir = join(ROOT, 'extension/src/background/vendored/apply');
 if (args.includes('--apply-only')) {
-  if (!checkOnly) syncApply(SRC, applyDir);
-  syncApply(SRC, applyDir, { check: true });
+  if (!checkOnly) await syncApply(SRC, applyDir);
+  await syncApply(SRC, applyDir, { check: true });
   console.log('[sync-career-ops] Apply files are in sync.');
 } else if (checkOnly) {
-  syncApply(SRC, applyDir, { check: true });
+  await syncApply(SRC, applyDir, { check: true });
   console.log(`[sync-career-ops] Checking drift against ${SRC}...\n`);
   run('extension/scripts/sync-providers.mjs', ['--from', SRC]);
   checkExtraExtensionFiles();
@@ -99,7 +99,7 @@ if (args.includes('--apply-only')) {
   run('extension/scripts/gen-provider-index.mjs', []);
   run('scripts/vendor-career-ops.mjs', ['--from', SRC]);
   console.log('\n[sync-career-ops] Running drift verification...');
-  syncApply(SRC, applyDir, { check: true });
+  await syncApply(SRC, applyDir, { check: true });
   run('extension/scripts/sync-providers.mjs', ['--from', SRC]);
   checkExtraExtensionFiles();
   run('scripts/vendor-career-ops.mjs', ['--from', SRC, '--check']);

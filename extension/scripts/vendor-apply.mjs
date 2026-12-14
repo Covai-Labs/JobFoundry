@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
 
 const modules = [
   'checkbox-options.mjs',
@@ -33,10 +34,42 @@ const applyFiles = [
   ...tests.map((name) => 'web/tests/lib/' + name + '.test.mjs'),
 ];
 
-export function syncApply(src, dest, { check = false, revision } = {}) {
-  const inventory = readdirSync(join(src, dir)).sort();
+async function readOptional(file) {
+  try {
+    return await readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
+
+// Replace the directory entry atomically, even if the previous file is a link.
+async function replaceFile(file, bytes) {
+  await mkdir(dirname(file), { recursive: true });
+  const temporary = file + '.' + randomUUID();
+  await writeFile(temporary, bytes, { flag: 'wx' });
+  try {
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+function upstreamRevision(src) {
+  const git =
+    process.env.CAREER_OPS_GIT ??
+    (process.platform === 'win32' ? String.raw`C:\Program Files\Git\cmd\git.exe` : '/usr/bin/git');
+  if (!isAbsolute(git)) throw new Error('CAREER_OPS_GIT must be an absolute path');
+  return execFileSync(git, ['-C', src, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim();
+}
+
+export async function syncApply(src, dest, { check = false, revision } = {}) {
+  const inventory = (await readdir(join(src, dir))).sort();
   const metadata = join(dest, 'upstream.json');
-  const previous = existsSync(metadata) ? JSON.parse(readFileSync(metadata, 'utf8')) : {};
+  const previous = JSON.parse((await readOptional(metadata))?.toString() ?? '{}');
   const added = inventory.filter(
     (name) => !modules.includes(name) && !previous.inventory?.includes(name)
   );
@@ -45,10 +78,9 @@ export function syncApply(src, dest, { check = false, revision } = {}) {
 
   const changes = [];
   for (const file of applyFiles) {
-    const bytes = readFileSync(join(src, file));
+    const bytes = await readFile(join(src, file));
     const target = join(dest, file);
-    if (!existsSync(target) || !readFileSync(target).equals(bytes))
-      changes.push({ file, target, bytes });
+    if (!(await readOptional(target))?.equals(bytes)) changes.push({ file, target, bytes });
   }
   const inventoryChanged = JSON.stringify(previous.inventory) !== JSON.stringify(inventory);
   if (check) {
@@ -58,16 +90,11 @@ export function syncApply(src, dest, { check = false, revision } = {}) {
     return;
   }
 
-  revision ??= execFileSync('git', ['-C', src, 'rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  }).trim();
-  for (const { target, bytes } of changes) {
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes);
-  }
+  revision ??= upstreamRevision(src);
+  for (const { target, bytes } of changes) await replaceFile(target, bytes);
   if (changes.length || inventoryChanged || previous.revision !== revision) {
-    writeFileSync(metadata, JSON.stringify({ revision, inventory }, null, 2) + '\n');
+    await replaceFile(metadata, JSON.stringify({ revision, inventory }, null, 2) + '\n');
   }
   console.log('Apply files updated:', changes.length);
+  return changes.length;
 }

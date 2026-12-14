@@ -137,7 +137,7 @@ npm --workspace=server/web test
 The extension mirrors selected career-ops Apply modules and tests under
 `extension/src/background/vendored/apply/`. Update the allowlist in
 `extension/scripts/vendor-apply.mjs` and keep browser adaptations in
-`extension/src/content/apply/`. Use a clean upstream Git checkout. The normal
+`extension/src/content/apply/`. Use a clean upstream Git checkout. Set `CAREER_OPS_GIT` to the absolute Git executable path for nonstandard installations. The normal
 career-ops sync includes Apply. To update just this mirror, run
 
 ```bash
