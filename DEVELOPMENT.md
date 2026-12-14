@@ -134,8 +134,10 @@ npm --workspace=server/web test
 
 ## Application form extraction
 
-Open the extension sidebar and expand **Review an application** on a Greenhouse,
-Lever or Ashby form. Search for a tracked role, select it and click **Review current tab**.
+Use **Open Posting** in the dashboard to open the employer site in a normal tab.
+Go to the application form on Greenhouse, Lever or Ashby. Click the JobFoundry
+toolbar icon and expand **Review an application**. The same controls are available
+in the sidebar if you want the review to stay open while you edit the form. Search for a tracked role, select it and click **Review current tab**.
 You can also review without selecting a role. Run the review again after edits,
 navigation or a new form step. This snapshot reports field status without filling,
 uploading or submitting anything. Login and CAPTCHA prompts require manual action.

@@ -1,4 +1,4 @@
-import '../popup/main.ts';
+import './main.ts';
 import './review.css';
 import { browser } from 'wxt/browser';
 import { getConfig } from '../../shared/config.ts';

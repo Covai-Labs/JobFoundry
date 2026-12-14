@@ -155,7 +155,18 @@ try {
   assert.match(await sidebar.locator('#apply-message').textContent(), /jobs\.ashbyhq\.com/);
   assert.match(await sidebar.locator('#apply-warning').textContent(), /Different posting/);
   assert.equal(await rows.count(), 1);
-  console.log('Bundled Apply extraction and sidebar passed in Chromium.');
+  // Exercise the toolbar popup document with the employer tab still active.
+  const popup = await context.newPage();
+  popup.setDefaultTimeout(4500);
+  await popup.goto(new URL('/popup.html', worker.url()).href);
+  await popup.locator('#apply-review summary').click();
+  await page.bringToFront();
+  await popup.locator('#apply-scan').evaluate((button) => button.click());
+  await popup.locator('#apply-fields li').waitFor({ state: 'attached' });
+  assert.match(await popup.locator('#apply-fields').textContent(), /Portfolio/);
+  assert.match(await popup.locator('#apply-warning').textContent(), /No tracked job/);
+  assert.equal(await frame.locator('input').inputValue(), '');
+  console.log('Bundled Apply extraction, popup and sidebar passed in Chromium.');
 } finally {
   await context.close();
 }
