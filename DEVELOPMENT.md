@@ -132,6 +132,37 @@ npm --workspace=server/web test
 
 ---
 
+## Application form extraction
+
+The extension mirrors selected career-ops Apply modules and tests under
+`extension/src/background/vendored/apply/`. Update the allowlist in
+`extension/scripts/vendor-apply.mjs` and keep browser adaptations in
+`extension/src/content/apply/`. Use a clean upstream Git checkout. Set `CAREER_OPS_GIT` to the absolute Git executable path for nonstandard installations. The normal
+career-ops sync includes Apply. To update just this mirror, run
+
+```bash
+npm run sync:career-ops -- --apply-only --from ../Scratch/career-ops
+npm run sync:career-ops:check -- --apply-only --from ../Scratch/career-ops
+npm --workspace=extension test
+```
+
+Review changes to the recorded revision and file inventory in `upstream.json`.
+New modules stay excluded until explicitly selected. In particular,
+`greenhouse.ts` uses direct fetch with automatic redirects. Any schema requests
+need to go through the extension's safe networking layer.
+
+The upstream label and required-field tests use local Chrome and can skip when it is unavailable.
+To test the bundled content script against an intercepted form fixture, run
+
+```bash
+npx playwright-core install chromium
+npm --workspace=extension run test:apply:browser
+```
+
+Set `CHROMIUM_PATH` to use an existing extension-capable Chromium executable.
+Playwright runs only in development. The content script responds to the internal
+`content:inspectApplicationForm` message and returns field metadata without answers.
+
 ## Code Quality
 
 Always run before committing:

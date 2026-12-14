@@ -13,6 +13,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { syncApply } from '../extension/scripts/vendor-apply.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const checkOnly = args.includes('--check');
@@ -79,7 +81,13 @@ function checkExtraExtensionFiles() {
   );
 }
 
-if (checkOnly) {
+const applyDir = join(ROOT, 'extension/src/background/vendored/apply');
+if (args.includes('--apply-only')) {
+  if (!checkOnly) await syncApply(SRC, applyDir);
+  await syncApply(SRC, applyDir, { check: true });
+  console.log('[sync-career-ops] Apply files are in sync.');
+} else if (checkOnly) {
+  await syncApply(SRC, applyDir, { check: true });
   console.log(`[sync-career-ops] Checking drift against ${SRC}...\n`);
   run('extension/scripts/sync-providers.mjs', ['--from', SRC]);
   checkExtraExtensionFiles();
@@ -91,6 +99,7 @@ if (checkOnly) {
   run('extension/scripts/gen-provider-index.mjs', []);
   run('scripts/vendor-career-ops.mjs', ['--from', SRC]);
   console.log('\n[sync-career-ops] Running drift verification...');
+  await syncApply(SRC, applyDir, { check: true });
   run('extension/scripts/sync-providers.mjs', ['--from', SRC]);
   checkExtraExtensionFiles();
   run('scripts/vendor-career-ops.mjs', ['--from', SRC, '--check']);

@@ -1,3 +1,4 @@
+import { inspectApplicationForm } from '../content/apply/extract.ts';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { sendMessage, onMessage } from '../shared/messaging.ts';
 import { getConfig } from '../shared/config.ts';
@@ -30,6 +31,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   async main(ctx) {
     // Register on-demand extraction listener for popup/background
+    onMessage('content:inspectApplicationForm', inspectApplicationForm);
     onMessage('content:extractActiveJob', () => {
       try {
         const jobs = extractJobsFromDocument(document);

@@ -17,7 +17,8 @@
     "lint:ext": "web-ext lint --source-dir .output/firefox-mv3",
     "gen:provider-index": "node scripts/gen-provider-index.mjs",
     "pretest": "node scripts/gen-provider-index.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test:apply:browser": "npm run build && node scripts/test-apply-browser.mjs",
+    "test": "node --test test/*.test.mjs src/background/vendored/apply/web/tests/lib/*.test.mjs",
     "postinstall": "wxt prepare",
     "vendor": "node scripts/vendor.mjs",
     "sync:providers": "node scripts/sync-providers.mjs"
@@ -26,6 +27,7 @@
     "@webext-core/messaging": "^4.0.0",
     "@wxt-dev/storage": "^1.2.9",
     "jsdom": "^31.0.0",
+    "playwright-core": "^1.65.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0",
     "web-ext": "^10.8.0",
