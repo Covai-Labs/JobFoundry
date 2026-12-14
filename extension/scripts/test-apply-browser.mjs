@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
+async function verifyTheme(sidebar, colorScheme) {
+  await sidebar.emulateMedia({ colorScheme });
+  if (process.env.APPLY_SCREENSHOTS)
+    await sidebar.screenshot({
+      path: resolve(process.env.APPLY_SCREENSHOTS, colorScheme + '.png'),
+      fullPage: true,
+    });
+  assert.equal(
+    await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true
+  );
+  assert.equal(
+    await sidebar
+      .locator('#apply-review')
+      .evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color),
+    true
+  );
+}
+
 const extension = resolve(import.meta.dirname, '../.output/chrome-mv3');
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium',
@@ -89,26 +108,8 @@ try {
   assert.match(await rows.first().textContent(), /Filled/);
   assert.match(await rows.last().textContent(), /Missing/);
   assert.match(await sidebar.locator('#apply-warning').textContent(), /Already marked applied/);
-  async function verifyTheme(colorScheme) {
-    await sidebar.emulateMedia({ colorScheme });
-    if (process.env.APPLY_SCREENSHOTS)
-      await sidebar.screenshot({
-        path: resolve(process.env.APPLY_SCREENSHOTS, colorScheme + '.png'),
-        fullPage: true,
-      });
-    assert.equal(
-      await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      true
-    );
-    assert.equal(
-      await sidebar
-        .locator('#apply-review')
-        .evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color),
-      true
-    );
-  }
-  await verifyTheme('light');
-  await verifyTheme('dark');
+  await verifyTheme(sidebar, 'light');
+  await verifyTheme(sidebar, 'dark');
   assert.match(await rows.nth(1).textContent(), /Missing/);
   await page
     .locator('select')

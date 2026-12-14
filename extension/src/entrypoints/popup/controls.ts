@@ -4,28 +4,12 @@ import { browser } from 'wxt/browser';
 import { getConfig } from '../../shared/config.ts';
 import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
-import reviewHtml from '../../shared/application-review.html?raw';
+import { createReviewControls } from './review-controls.ts';
 import type { inspectApplicationForm } from '../../content/apply/extract.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 
-function control<T extends HTMLElement>(selector: string) {
-  const node = document.querySelector<T>(selector);
-  if (!node) throw new Error('Missing application review control ' + selector);
-  return node;
-}
-
-// Only parse the packaged template. Page and tracker strings use textContent.
-const markup = new DOMParser().parseFromString(reviewHtml, 'text/html');
-control('#application-review').replaceWith(...Array.from(markup.body.children));
-
-const panel = control<HTMLDetailsElement>('#apply-review');
-const picker = control<HTMLElement>('#apply-picker');
-const select = control<HTMLSelectElement>('#apply-job');
-const query = control<HTMLInputElement>('#apply-query');
-const scan = control<HTMLButtonElement>('#apply-scan');
-const message = control<HTMLElement>('#apply-message');
-const warning = control<HTMLElement>('#apply-warning');
-const list = control<HTMLUListElement>('#apply-fields');
+const { panel, search, picker, select, query, scan, message, warning, list } =
+  createReviewControls();
 let jobs: TrackedJob[] = [];
 let generation = 0;
 let searchId = 0;
@@ -48,7 +32,7 @@ function clearJobs() {
   reset('Search for a tracked job or review the form on its own.');
 }
 
-control('#apply-search').addEventListener('submit', (event) => {
+search.addEventListener('submit', (event) => {
   event.preventDefault();
   void searchJobs();
 });
