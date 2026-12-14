@@ -1,3 +1,4 @@
+import type { inspectApplicationForm } from '../content/apply/extract.ts';
 import { defineExtensionMessaging } from '@webext-core/messaging';
 
 export interface ScanNowResult {
@@ -78,6 +79,7 @@ interface JobFoundryProtocol {
   'popup:captureActiveTab': (payload?: CaptureActiveTabPayload) => CaptureActiveTabResult;
   'popup:autoConnect': () => AutoConnectResult;
   'content:jobsDiscovered': (payload: JobsDiscoveredPayload) => JobsDiscoveredResult;
+  'content:inspectApplicationForm': () => ReturnType<typeof inspectApplicationForm>;
   'content:extractActiveJob': () => ExtractActiveJobResult;
 }
 /* eslint-enable no-unused-vars, @typescript-eslint/no-unused-vars */

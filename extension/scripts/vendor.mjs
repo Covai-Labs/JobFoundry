@@ -42,6 +42,8 @@ import {
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { syncApply } from './vendor-apply.mjs';
+
 const EXT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDORED_DST = join(EXT, 'src', 'background', 'vendored');
 const PROVIDERS_DST = join(VENDORED_DST, 'providers');
@@ -153,6 +155,8 @@ for (const p of [join(SRC, 'providers'), join(SRC, 'tests', 'providers'), join(S
     process.exit(1);
   }
 }
+
+syncApply(SRC, join(VENDORED_DST, 'apply'));
 
 mkdirSync(PROVIDERS_DST, { recursive: true });
 rmSync(TESTS_DST, { recursive: true, force: true });
