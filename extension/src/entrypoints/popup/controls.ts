@@ -135,7 +135,7 @@ async function inspectFrames(tabId: number, request: number): Promise<Applicatio
     const form = await sendMessage('content:inspectApplicationForm', undefined, {
       tabId,
       frameId,
-    }).catch(() => null);
+    });
     if (request !== generation) return;
     if (!form?.fields.length) continue;
     if (match) {

@@ -193,6 +193,23 @@ try {
   await review();
   assert.match(await sidebar.locator('#apply-message').textContent(), /Multiple forms/);
   assert.equal(await rows.count(), 0);
+  // Simulate a disappearing second frame after the first one supplied valid fields.
+  await sidebar.evaluate(() => {
+    const tabs = globalThis.chrome.tabs;
+    const send = tabs.sendMessage;
+    let inspected = 0;
+    tabs.sendMessage = function (tabId, message, options, respond) {
+      if (message.type === 'content:inspectApplicationForm' && ++inspected === 2) {
+        tabs.sendMessage = send;
+        respond(undefined);
+        return;
+      }
+      send.call(tabs, tabId, message, options, respond);
+    };
+  });
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /cannot be inspected/);
+  assert.equal(await rows.count(), 0);
   await page.locator('iframe').evaluateAll((frames) => frames.forEach((frame) => frame.remove()));
   await review();
   assert.match(await sidebar.locator('#apply-message').textContent(), /No accessible application/);
