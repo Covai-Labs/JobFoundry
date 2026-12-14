@@ -93,8 +93,9 @@ try {
   );
   await sidebar.goto(new URL('/sidepanel.html', worker.url()).href);
   await sidebar.locator('#apply-review summary').click();
+  await sidebar.getByLabel('Find a tracked job').fill('Engineer');
   await sidebar.locator('#apply-search button').click();
-  await sidebar.locator('#apply-job').selectOption('1');
+  await sidebar.getByLabel('Tracked job', { exact: true }).selectOption('1');
   await page.bringToFront();
   const review = async () => {
     await sidebar.locator('#apply-scan').evaluate((button) => button.click());

@@ -6,12 +6,13 @@ export function createReviewControls() {
   const search = document.createElement('form');
   search.id = 'apply-search';
   const label = document.createElement('label');
-  label.htmlFor = 'apply-query';
+  const queryId = 'apply-query';
+  label.htmlFor = queryId;
   label.textContent = 'Find a tracked job';
   const row = document.createElement('div');
   row.className = 'apply-row';
   const query = document.createElement('input');
-  query.id = label.htmlFor;
+  query.id = queryId;
   query.type = 'search';
   query.placeholder = 'Title or company';
   query.maxLength = 120;
@@ -27,7 +28,6 @@ export function createReviewControls() {
   picker.hidden = true;
   const select = document.createElement('select');
   select.id = 'apply-job';
-  picker.htmlFor = select.id;
   picker.append('Tracked job', select);
 
   const scan = document.createElement('button');
