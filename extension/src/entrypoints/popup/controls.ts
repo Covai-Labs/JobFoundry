@@ -149,8 +149,8 @@ async function inspectFrames(tabId: number, request: number) {
 }
 
 function renderReview(results: Awaited<ReturnType<typeof inspectFrames>>) {
-  const form = results.length === 1 ? results[0] : undefined;
-  if (!form) {
+  const form = results.at(0);
+  if (!form || results.length > 1) {
     message.textContent =
       results.length > 1
         ? 'Multiple forms found. Open the intended form in its own tab.'

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'wxt';
 
 // See https://wxt.dev/api/config.html
@@ -8,9 +8,9 @@ export default defineConfig({
     plugins: [
       {
         name: 'application-review-markup',
-        transformIndexHtml(html) {
+        async transformIndexHtml(html) {
           if (!html.includes('<!-- application-review -->')) return html;
-          const markup = readFileSync(
+          const markup = await readFile(
             new URL('./src/shared/application-review.html', import.meta.url),
             'utf8'
           );

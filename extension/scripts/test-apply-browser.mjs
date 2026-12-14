@@ -139,19 +139,15 @@ try {
   assert.equal(await rows.count(), 1);
   assert.match(await rows.first().textContent(), /Phone/);
   await page.unrouteAll();
-  const leverHtml =
-    '<label>Name<input required></label><a href="https://jobs.ashbyhq.com/acme/xyz/application">Continue</a>';
-  const employerHtml = '<iframe src="https://jobs.lever.co/acme/xyz/apply"></iframe>';
-  const ashbyHtml = '<form><label>Portfolio<input type=url></label></form>';
+  const fixtures = new Map([
+    ['jobs.lever.co', 'lever.html'],
+    ['employer.invalid', 'employer.html'],
+    ['jobs.ashbyhq.com', 'ashby.html'],
+  ]);
   await page.route('**/*', (route) => {
-    const path = new URL(route.request().url());
-    const pages = new Map([
-      ['jobs.lever.co', leverHtml],
-      ['employer.invalid', employerHtml],
-      ['jobs.ashbyhq.com', ashbyHtml],
-    ]);
-    const html = pages.get(path.hostname);
-    return html ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort();
+    const file = fixtures.get(new URL(route.request().url()).hostname);
+    if (!file) return route.abort();
+    return route.fulfill({ path: resolve(import.meta.dirname, '../test/fixtures/apply', file) });
   });
   await page.goto('https://employer.invalid/jobs');
   const frame = page.frameLocator('iframe');
