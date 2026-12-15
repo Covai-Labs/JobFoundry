@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Job, JobStatus } from '../../types/job';
+import { ApplicationSubmission, Job, JobStatus } from '../../types/job';
 import { api } from '../../api/client';
 import { getScoreCategory, parseFitNotes } from '../filters/filterUtils';
 import { TailorButton } from '../tailor/TailorButton';
@@ -173,6 +173,27 @@ export const JobDetail: React.FC<JobDetailProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [loadedApplication, setLoadedApplication] = useState<ApplicationSubmission | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadedApplication(null);
+    if (!job?.id || job.application || job.status !== 'applied') return;
+    if (typeof api.getApplication !== 'function') return;
+    api
+      .getApplication(job.id)
+      .then((app) => {
+        if (!cancelled) setLoadedApplication(app);
+      })
+      .catch(() => {
+        // Non-fatal if application record is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job?.id, job?.status, job?.application]);
+
+  const displayApplication = job?.application ?? loadedApplication;
 
   const provenance = getCaptureChannelInfo(job?.source);
 
@@ -631,6 +652,56 @@ export const JobDetail: React.FC<JobDetailProps> = ({
 
       {/* Body */}
       <div className="triage-workbench-body">
+        {displayApplication && (
+          <div
+            className="card"
+            style={{
+              padding: '0.75rem 1rem',
+              marginBottom: '1rem',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}
+            >
+              <strong>Application Confirmed</strong>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                {new Date(displayApplication.confirmed_at).toLocaleDateString()}
+              </span>
+              {(displayApplication.cv_label || displayApplication.cv_version) && (
+                <span className="badge badge-indigo">
+                  CV: {displayApplication.cv_label || displayApplication.cv_version}
+                </span>
+              )}
+              {displayApplication.follow_up_at && (
+                <span className="badge badge-amber">
+                  Follow up: {new Date(displayApplication.follow_up_at).toLocaleDateString()}
+                </span>
+              )}
+            </div>
+            {displayApplication.answers?.length > 0 && (
+              <details style={{ marginTop: '0.5rem' }}>
+                <summary
+                  style={{ cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                >
+                  Saved answer snapshot (
+                  {displayApplication.answers.filter((a) => a.status === 'submitted').length}{' '}
+                  submitted, {displayApplication.answers.filter((a) => a.status === 'draft').length}{' '}
+                  draft)
+                </summary>
+                <ul style={{ marginTop: '0.5rem', paddingLeft: '1.1rem', fontSize: '0.8rem' }}>
+                  {displayApplication.answers.map((item, idx) => (
+                    <li key={idx} style={{ marginBottom: '0.35rem' }}>
+                      <strong>{item.question}</strong> ({item.status}): {item.answer}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
         {sanitizeSuccess && (
           <div
             style={{

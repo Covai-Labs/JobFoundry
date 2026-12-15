@@ -188,4 +188,29 @@ export function migrate(db, env = process.env) {
   initConnectionsStore(db);
   seedSystemSettingsFromEnv(db, env);
   backfillReposts(db);
+
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS application_submissions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        confirmed_at INTEGER NOT NULL,
+        cv_version TEXT,
+        cv_label TEXT,
+        answers_json TEXT NOT NULL DEFAULT '[]',
+        source TEXT NOT NULL DEFAULT 'extension',
+        follow_up_at INTEGER,
+        follow_up_note TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(user_id, job_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_application_submissions_user_job ON application_submissions(user_id, job_id);
+    `);
+  } catch (err) {
+    if (!String(err?.message || err).includes('already exists')) {
+      throw err;
+    }
+  }
 }

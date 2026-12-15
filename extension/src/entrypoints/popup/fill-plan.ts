@@ -47,6 +47,7 @@ export function offerFill(container: HTMLElement, job: TrackedJob, form: Applica
   const selected = new Set<ApprovedField>();
   const apply = button('Fill selected fields');
   apply.disabled = true;
+  let pendingCv: { fieldId: string; version: string; label: string } | null = null;
   function choice(item: ApprovedField, display: string) {
     const label = document.createElement('label');
     const input = document.createElement('input');
@@ -76,6 +77,8 @@ export function offerFill(container: HTMLElement, job: TrackedJob, form: Applica
     if (!basics) root.append('Active résumé unavailable. Enter contact details manually. ');
     if (file && pdf) {
       const { id, type, label } = file;
+      const cvLabel = 'resume.pdf · ' + pdf.version;
+      pendingCv = { fieldId: id, version: pdf.version, label: cvLabel };
       choice(
         { id, type, label, value: pdf.bytes.toBase64() },
         'Attach resume.pdf · ' + Math.ceil(pdf.bytes.length / 1024) + ' KB · ' + pdf.version
@@ -110,9 +113,11 @@ export function offerFill(container: HTMLElement, job: TrackedJob, form: Applica
     apply,
     takeSelection() {
       const fields = Array.from(selected);
+      const cv =
+        pendingCv && fields.some((item) => item.id === pendingCv?.fieldId) ? pendingCv : null;
       selected.clear();
       root.replaceChildren('Checking the application again…');
-      return fields;
+      return { fields, cv };
     },
   };
 }

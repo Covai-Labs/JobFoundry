@@ -1,5 +1,6 @@
 import type { FillRequest } from './apply-plan.ts';
 import type { inspectApplicationForm } from '../content/apply/extract.ts';
+import type { inspectSubmissionStatus } from '../content/apply/submission.ts';
 import { defineExtensionMessaging } from '@webext-core/messaging';
 
 export interface ScanNowResult {
@@ -82,6 +83,7 @@ interface JobFoundryProtocol {
   'content:jobsDiscovered': (payload: JobsDiscoveredPayload) => JobsDiscoveredResult;
   'content:inspectApplicationForm': () => ReturnType<typeof inspectApplicationForm>;
   'content:fillApproved': (request: FillRequest) => Promise<string[]>;
+  'content:inspectSubmissionStatus': () => ReturnType<typeof inspectSubmissionStatus>;
   'content:extractActiveJob': () => ExtractActiveJobResult;
 }
 /* eslint-enable no-unused-vars, @typescript-eslint/no-unused-vars */

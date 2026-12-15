@@ -23,6 +23,11 @@ try {
 
 import { randomUUID } from 'node:crypto';
 import { screeningAnswer, screeningFacts, screeningPayload } from './jobs/screening.mjs';
+import {
+  confirmApplicationSubmission,
+  getApplicationSubmission,
+  updateApplicationSubmission,
+} from './jobs/applications.mjs';
 import { normalizeJob } from './jobs/normalize.mjs';
 import { fingerprintFor, insertIfNew } from './jobs/dedup.mjs';
 import { analyzeRepost, normalizeCompany } from './jobs/detect-reposts.mjs';
@@ -2556,6 +2561,8 @@ export function buildApp({
     if (!job) {
       return reply.code(404).send({ error: 'job not found' });
     }
+    const application = getApplicationSubmission(db, { userId, jobId: id });
+    if (application) job.application = application;
     return { job };
   });
 
@@ -2919,6 +2926,131 @@ export function buildApp({
       }
 
       return { job, ok: true, status };
+    }
+  );
+
+  // GET /api/v1/jobs/:id/application - Fetch recorded application submission snapshot
+  app.get(
+    '/api/v1/jobs/:id/application',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      rateLimit: { max: 60, timeWindow: '1 minute' },
+    },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, 60)) return;
+      if (!authenticate(request, reply)) return;
+      const { id } = request.params;
+      const userId = request.user.id;
+      if (!canAccessJob(userId, id) || !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'job not found' });
+      }
+      const application = getApplicationSubmission(db, { userId, jobId: id });
+      return { ok: true, application };
+    }
+  );
+
+  // POST /api/v1/jobs/:id/application - Confirm application submission & mark job applied
+  app.post(
+    '/api/v1/jobs/:id/application',
+    {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      rateLimit: { max: 30, timeWindow: '1 minute' },
+    },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, 30)) return;
+      if (!authenticate(request, reply)) return;
+
+      const { id } = request.params;
+      const userId = request.user.id;
+      if (!canAccessJob(userId, id) || !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'job not found' });
+      }
+
+      const body = request.body || {};
+      let application;
+      try {
+        application = confirmApplicationSubmission(db, {
+          userId,
+          jobId: id,
+          confirmedAt: body.confirmedAt,
+          cvVersion: body.cvVersion,
+          cvLabel: body.cvLabel,
+          answers: body.answers,
+          source: body.source,
+          followUpAt: body.followUpAt,
+          followUpNote: body.followUpNote,
+          advanceFurthestStage,
+        });
+      } catch (err) {
+        return reply
+          .code(err?.statusCode || 400)
+          .send({ error: err?.message || 'Invalid submission' });
+      }
+
+      let job;
+      if (userId && userId !== 'legacy-admin' && userId !== 'dev-user') {
+        job = db
+          .prepare(
+            `SELECT
+              j.id, j.title, j.company, j.location, j.url, j.source, j.posted_at, j.description, j.fingerprint, j.liveness,
+              j.repost_status, j.repost_confidence,
+              COALESCE(uj.fit_score, j.fit_score) as fit_score,
+              COALESCE(uj.fit_notes, j.fit_notes) as fit_notes,
+              COALESCE(uj.status, j.status) as status,
+              COALESCE(uj.tailored_resume_id, j.tailored_resume_id) as tailored_resume_id,
+              COALESCE(uj.created_at, j.created_at) as created_at,
+              COALESCE(uj.updated_at, j.updated_at) as updated_at
+            FROM user_jobs uj
+            JOIN jobs j ON uj.job_id = j.id
+            WHERE uj.user_id = ? AND j.id = ?`
+          )
+          .get(userId, id);
+      } else {
+        job = db.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
+      }
+      if (job && application) job.application = application;
+
+      return { ok: true, job, application };
+    }
+  );
+
+  // PATCH /api/v1/jobs/:id/application - Correct confirmed date, CV version, answers or follow-up
+  app.patch(
+    '/api/v1/jobs/:id/application',
+    {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      rateLimit: { max: 30, timeWindow: '1 minute' },
+    },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, 30)) return;
+      if (!authenticate(request, reply)) return;
+
+      const { id } = request.params;
+      const userId = request.user.id;
+      if (!canAccessJob(userId, id) || !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'job not found' });
+      }
+
+      const body = request.body || {};
+      try {
+        const application = updateApplicationSubmission(db, {
+          userId,
+          jobId: id,
+          patch: {
+            confirmedAt: body.confirmedAt,
+            cvVersion: body.cvVersion,
+            cvLabel: body.cvLabel,
+            answers: body.answers,
+            followUpAt: body.followUpAt,
+            followUpNote: body.followUpNote,
+          },
+        });
+        return { ok: true, application };
+      } catch (err) {
+        return reply
+          .code(err?.statusCode || 400)
+          .send({ error: err?.message || 'Could not update application record' });
+      }
     }
   );
 
