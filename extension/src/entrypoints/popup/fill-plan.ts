@@ -37,12 +37,7 @@ function button(text: string) {
   return el;
 }
 
-export function offerFill(
-  container: HTMLElement,
-  job: TrackedJob,
-  form: ApplicationForm,
-  onCvSelected?: (version: string, label: string) => void
-) {
+export function offerFill(container: HTMLElement, job: TrackedJob, form: ApplicationForm) {
   const root = document.createElement('div');
   root.className = 'fill-plan';
   const prepare = button('Preview autofill');
@@ -52,6 +47,7 @@ export function offerFill(
   const selected = new Set<ApprovedField>();
   const apply = button('Fill selected fields');
   apply.disabled = true;
+  let pendingCv: { fieldId: string; version: string; label: string } | null = null;
   function choice(item: ApprovedField, display: string) {
     const label = document.createElement('label');
     const input = document.createElement('input');
@@ -82,7 +78,7 @@ export function offerFill(
     if (file && pdf) {
       const { id, type, label } = file;
       const cvLabel = 'resume.pdf · ' + pdf.version;
-      onCvSelected?.(pdf.version, cvLabel);
+      pendingCv = { fieldId: id, version: pdf.version, label: cvLabel };
       choice(
         { id, type, label, value: pdf.bytes.toBase64() },
         'Attach resume.pdf · ' + Math.ceil(pdf.bytes.length / 1024) + ' KB · ' + pdf.version
@@ -117,9 +113,11 @@ export function offerFill(
     apply,
     takeSelection() {
       const fields = Array.from(selected);
+      const cv =
+        pendingCv && fields.some((item) => item.id === pendingCv?.fieldId) ? pendingCv : null;
       selected.clear();
       root.replaceChildren('Checking the application again…');
-      return fields;
+      return { fields, cv };
     },
   };
 }

@@ -77,9 +77,14 @@ export function renderSubmissionPanel(
   const cvLabelWrap = document.createElement('label');
   const cvInput = document.createElement('input');
   cvInput.type = 'text';
-  const currentCv = session.currentCv();
+  const initialCv = session.currentCv();
   cvInput.placeholder = 'e.g. resume.pdf · abc123 or Master Resume';
-  cvInput.value = currentCv.cvLabel || currentCv.cvVersion || '';
+  cvInput.value = initialCv.cvLabel || initialCv.cvVersion || '';
+  let restoredCvVersion: string | null = null;
+  let userEditedCv = false;
+  cvInput.addEventListener('input', () => {
+    userEditedCv = true;
+  });
   cvLabelWrap.append('Selected CV version', cvInput);
 
   const followUpLabel = document.createElement('label');
@@ -103,6 +108,11 @@ export function renderSubmissionPanel(
 
   const answersWrap = document.createElement('div');
   const answersHeading = document.createElement('p');
+  const addAnswerBtn = document.createElement('button');
+  addAnswerBtn.type = 'button';
+  addAnswerBtn.className = 'btn btn-secondary';
+  addAnswerBtn.textContent = '+ Add manual answer';
+
   const current = session.currentAnswers();
   let workingAnswers: AnswerSnapshotEntry[] = [
     ...current.approved.map((a) => ({
@@ -134,39 +144,74 @@ export function renderSubmissionPanel(
         item.status = toggle.checked ? 'submitted' : 'draft';
         renderAnswers();
       });
+      const qInput = document.createElement('input');
+      qInput.type = 'text';
+      qInput.placeholder = 'Question prompt';
+      qInput.value = item.question;
+      qInput.addEventListener('input', () => {
+        item.question = qInput.value;
+      });
       const text = document.createElement('textarea');
       text.rows = 2;
+      text.placeholder = 'Approved answer';
       text.value = item.answer;
       text.addEventListener('input', () => {
         item.answer = text.value;
       });
-      row.append(
-        toggle,
-        `${item.question} (${item.status === 'submitted' ? 'Submitted' : 'Draft'})`,
-        text
-      );
+      row.append(toggle, item.status === 'submitted' ? 'Submitted' : 'Draft', qInput, text);
       answersWrap.append(row);
     }
+    answersWrap.append(addAnswerBtn);
   }
+  addAnswerBtn.addEventListener('click', () => {
+    workingAnswers.push({ question: '', answer: '', status: 'submitted', source: 'manual' });
+    renderAnswers();
+  });
   renderAnswers();
 
   const submitBtn = document.createElement('button');
   submitBtn.type = 'button';
   submitBtn.className = 'btn btn-secondary';
-  submitBtn.textContent =
-    job.status === 'applied' ? 'Save tracker corrections' : 'Confirm & mark Applied';
+  submitBtn.textContent = 'Confirm & mark Applied';
   submitBtn.disabled = detection?.state === 'validation_error';
 
   const feedback = document.createElement('output');
 
-  let hasExistingRecord = job.status === 'applied';
+  let hasExistingRecord = false;
+  let existingFollowUpAt: number | null = null;
+  let loadFailed = false;
+  let loadingRecord = false;
+
   if (job.status === 'applied') {
+    loadingRecord = true;
+    submitBtn.disabled = true;
+    feedback.textContent = 'Loading existing application record…';
     void getApplication(job.id)
       .then((existing) => {
-        if (!box.isConnected || !existing) return;
+        loadingRecord = false;
+        if (!box.isConnected) return;
+        if (!existing) {
+          hasExistingRecord = false;
+          submitBtn.textContent = 'Confirm & mark Applied';
+          submitBtn.disabled = detection?.state === 'validation_error';
+          feedback.textContent = '';
+          return;
+        }
         hasExistingRecord = true;
+        submitBtn.textContent = 'Save tracker corrections';
+        submitBtn.disabled = detection?.state === 'validation_error';
+        feedback.textContent = '';
         dateInput.value = toDateInputValue(existing.confirmed_at);
-        cvInput.value = existing.cv_label || existing.cv_version || '';
+        restoredCvVersion = existing.cv_version ?? null;
+        if (!userEditedCv) {
+          cvInput.value = existing.cv_label || existing.cv_version || '';
+        }
+        existingFollowUpAt = existing.follow_up_at ?? null;
+        const keepLabel = existingFollowUpAt
+          ? `Keep current (${toDateInputValue(existingFollowUpAt)})`
+          : 'Keep current (none)';
+        followUpSelect.add(new Option(keepLabel, 'keep'), 0);
+        followUpSelect.value = 'keep';
         if (existing.follow_up_note) noteInput.value = existing.follow_up_note;
         if (Array.isArray(existing.answers) && existing.answers.length) {
           workingAnswers = existing.answers;
@@ -174,24 +219,39 @@ export function renderSubmissionPanel(
         }
       })
       .catch(() => {
-        // Non-fatal: candidate can still save corrections
+        loadingRecord = false;
+        loadFailed = true;
+        if (!box.isConnected) return;
+        submitBtn.disabled = true;
+        feedback.textContent = 'Could not load existing application record. Retry.';
       });
   }
 
   let saving = false;
   submitBtn.addEventListener('click', async () => {
-    if (saving || detection?.state === 'validation_error') return;
+    if (saving || loadingRecord || loadFailed || detection?.state === 'validation_error') return;
     const confirmedAt = fromDateInputValue(dateInput.value);
+    const liveCv = session.currentCv();
     const cvText = cvInput.value.trim();
-    const followUpDays = Number(followUpSelect.value) || 0;
+    const cvVersion = userEditedCv
+      ? cvText || null
+      : liveCv.cvVersion || restoredCvVersion || cvText || null;
+    const cvLabel = userEditedCv ? cvText || null : cvText || liveCv.cvLabel || null;
+
+    const followUpChoice = followUpSelect.value;
+    const followUpAt = followUpChoice === 'keep' ? existingFollowUpAt : null;
+    const followUpDays =
+      followUpChoice === 'keep' ? null : Number(followUpChoice) > 0 ? Number(followUpChoice) : null;
+
     const payload = buildSubmissionSnapshot({
       approvedAnswers: workingAnswers.filter((a) => a.status === 'submitted'),
       draftAnswers: workingAnswers.filter((a) => a.status === 'draft'),
-      cvVersion: currentCv.cvVersion || cvText || null,
-      cvLabel: cvText || currentCv.cvLabel || null,
+      cvVersion,
+      cvLabel,
       confirmedAt,
       source: detection?.state === 'confirmed' ? 'extension' : 'manual',
-      followUpDays: followUpDays > 0 ? followUpDays : null,
+      followUpDays,
+      followUpAt,
       followUpNote: noteInput.value.trim() || null,
     });
 
@@ -207,11 +267,13 @@ export function renderSubmissionPanel(
     try {
       if (hasExistingRecord) {
         await updateApplication(job.id, payload);
+        existingFollowUpAt = payload.followUpAt;
         feedback.textContent = 'Application record updated.';
       } else {
         await confirmApplication(job.id, payload);
         session.markSubmitted(dedupeKey);
         hasExistingRecord = true;
+        existingFollowUpAt = payload.followUpAt;
         job.status = 'applied';
         submitBtn.textContent = 'Save tracker corrections';
         feedback.textContent = payload.followUpAt

@@ -1,4 +1,4 @@
-import { Job, JobFilters, TailorResponse } from '../types/job';
+import { ApplicationSubmission, Job, JobFilters, TailorResponse } from '../types/job';
 
 export interface User {
   id: string;
@@ -434,6 +434,13 @@ export class ApiClient {
   async getJob(id: string): Promise<Job> {
     const res = await this.request<{ job: Job }>(`/api/v1/jobs/${id}`);
     return res.job;
+  }
+
+  async getApplication(id: string): Promise<ApplicationSubmission | null> {
+    const res = await this.request<{ ok: boolean; application: ApplicationSubmission | null }>(
+      `/api/v1/jobs/${id}/application`
+    );
+    return res.application ?? null;
   }
 
   async updateStatus(id: string, status: string): Promise<Job> {

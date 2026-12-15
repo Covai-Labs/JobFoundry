@@ -179,18 +179,23 @@ export function confirmApplicationSubmission(
       );
     }
 
-    if (isMultiTenant) {
-      const currentRow = db
-        .prepare('SELECT furthest_stage FROM user_jobs WHERE job_id = ? AND user_id = ?')
-        .get(jobId, userId);
-      const nextFurthest = advanceFurthestStage
-        ? advanceFurthestStage(currentRow?.furthest_stage ?? null, 'applied')
-        : 'applied';
-      db.prepare(
-        "UPDATE user_jobs SET status = 'applied', furthest_stage = ?, updated_at = ? WHERE job_id = ? AND user_id = ?"
-      ).run(nextFurthest, now, jobId, userId);
-    } else {
-      db.prepare("UPDATE jobs SET status = 'applied', updated_at = ? WHERE id = ?").run(now, jobId);
+    if (!existing) {
+      if (isMultiTenant) {
+        const currentRow = db
+          .prepare('SELECT furthest_stage FROM user_jobs WHERE job_id = ? AND user_id = ?')
+          .get(jobId, userId);
+        const nextFurthest = advanceFurthestStage
+          ? advanceFurthestStage(currentRow?.furthest_stage ?? null, 'applied')
+          : 'applied';
+        db.prepare(
+          "UPDATE user_jobs SET status = 'applied', furthest_stage = ?, updated_at = ? WHERE job_id = ? AND user_id = ?"
+        ).run(nextFurthest, now, jobId, userId);
+      } else {
+        db.prepare("UPDATE jobs SET status = 'applied', updated_at = ? WHERE id = ?").run(
+          now,
+          jobId
+        );
+      }
     }
 
     return getApplicationSubmission(db, { userId, jobId });

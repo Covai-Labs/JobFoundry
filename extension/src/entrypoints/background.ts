@@ -135,6 +135,25 @@ export default defineBackground(() => {
   }
 
   api.alarms?.onAlarm?.addListener(async (alarm: any) => {
+    if (typeof alarm?.name === 'string' && alarm.name.startsWith('follow-up:')) {
+      const jobId = alarm.name.slice('follow-up:'.length);
+      if (jobId) {
+        try {
+          const data = (await api.storage?.local?.get('jobfoundry-due-followups')) || {};
+          const existing: string[] = Array.isArray(data['jobfoundry-due-followups'])
+            ? data['jobfoundry-due-followups']
+            : [];
+          if (!existing.includes(jobId)) {
+            const next = [...existing, jobId];
+            await api.storage?.local?.set({ 'jobfoundry-due-followups': next });
+            await api.action?.setBadgeText?.({ text: String(next.length) });
+          }
+        } catch {
+          // Ignore storage/badge errors in headless environments
+        }
+      }
+      return;
+    }
     if (alarm.name === SCAN_ALARM_NAME) {
       const startedAt = Date.now();
       try {

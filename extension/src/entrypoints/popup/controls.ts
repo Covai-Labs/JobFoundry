@@ -159,10 +159,7 @@ async function inspectFrames(tabId: number, request: number): Promise<ReviewedFo
     }
     match = { ...form, tabId, frameId };
   }
-  if (!match)
-    reset(
-      'No accessible application form found. Open the Greenhouse, Lever or Ashby form directly and try again.'
-    );
+  if (!match) return;
   return match;
 }
 
@@ -176,18 +173,34 @@ function renderReview(form: ReviewedForm) {
     const screening = offerScreening(plan, job, form, () => recheck(form, request));
     screening?.insert.addEventListener('click', () => {
       const snap = screening.snapshot();
-      session.recordAnswers(snap.approved, snap.drafts);
       const fields = screening.approved();
-      if (fields.length) void confirmFill(form, request, fields);
+      if (!fields.length) return;
+      void confirmFill(form, request, fields, (filledIds) => {
+        const filledSet = new Set(filledIds);
+        const verifiedApproved = [];
+        const unverifiedDrafts = [...snap.drafts];
+        for (const item of snap.approved) {
+          const matchingField = fields.find((f) => f.label === item.question);
+          if (matchingField && filledSet.has(matchingField.id)) {
+            verifiedApproved.push(item);
+          } else {
+            unverifiedDrafts.push({ ...item, source: 'draft' });
+          }
+        }
+        session.recordAnswers(verifiedApproved, unverifiedDrafts);
+      });
     });
-    const preview = offerFill(plan, job, form, (version, label) => {
-      session.setCv(version, label);
-    });
+    const preview = offerFill(plan, job, form);
     preview.apply.addEventListener(
       'click',
       () => {
-        const fields = preview.takeSelection();
-        if (fields.length) void confirmFill(form, request, fields);
+        const { fields, cv } = preview.takeSelection();
+        if (!fields.length) return;
+        void confirmFill(form, request, fields, (filledIds) => {
+          if (cv && filledIds.includes(cv.fieldId)) {
+            session.setCv(cv.version, cv.label);
+          }
+        });
       },
       { once: true }
     );
@@ -223,7 +236,11 @@ async function recheck(previous: ReviewedForm, request: number) {
     return;
   }
   const form = await inspectFrames(previous.tabId, request);
-  if (request !== generation || !form) return;
+  if (request !== generation) return;
+  if (!form) {
+    reset('No accessible application form found. Review again.');
+    return;
+  }
   if (
     form.documentKey !== previous.documentKey ||
     form.frameId !== previous.frameId ||
@@ -235,7 +252,12 @@ async function recheck(previous: ReviewedForm, request: number) {
   return form;
 }
 
-async function confirmFill(previous: ReviewedForm, request: number, fields: ApprovedField[]) {
+async function confirmFill(
+  previous: ReviewedForm,
+  request: number,
+  fields: ApprovedField[],
+  onVerified?: (filledIds: string[]) => void
+) {
   if (request !== generation || scan.disabled) return;
   scan.disabled = true;
   plan.inert = true;
@@ -248,6 +270,7 @@ async function confirmFill(previous: ReviewedForm, request: number, fields: Appr
       { tabId: form.tabId, frameId: form.frameId }
     );
     if (request !== generation) return;
+    onVerified?.(filled);
     const skipped = fields
       .filter((field) => !filled.includes(field.id))
       .map((field) => field.label);
@@ -294,8 +317,12 @@ async function inspect() {
           session,
           detection: status,
         });
+        return;
       }
     }
+    reset(
+      'No accessible application form found. Open the Greenhouse, Lever or Ashby form directly and try again.'
+    );
   } catch {
     if (request === generation)
       reset('This page cannot be inspected. Open the application directly or reload the tab.');

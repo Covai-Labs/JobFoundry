@@ -77,7 +77,13 @@ test('POST /api/v1/jobs/:id/application confirms submission, marks job applied, 
     assert.equal(firstBody.application.answers[0].status, 'submitted');
     assert.equal(firstBody.application.answers[1].status, 'draft');
 
-    // Retry / refresh must not create duplicate records
+    // Move job to interview, then retry POST — must preserve 'interview' status
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/jobs/job-1',
+      headers,
+      payload: { status: 'interview' },
+    });
     const retry = await app.inject({
       method: 'POST',
       url: '/api/v1/jobs/job-1/application',
@@ -88,6 +94,7 @@ test('POST /api/v1/jobs/:id/application confirms submission, marks job applied, 
     const rows = db.prepare('SELECT id FROM application_submissions WHERE job_id = ?').all('job-1');
     assert.equal(rows.length, 1);
     assert.equal(retry.json().application.id, firstBody.application.id);
+    assert.equal(retry.json().job.status, 'interview');
 
     // GET /api/v1/jobs/:id includes the application record
     const getJob = await app.inject({ method: 'GET', url: '/api/v1/jobs/job-1', headers });
