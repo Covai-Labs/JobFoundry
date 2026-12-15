@@ -77,3 +77,29 @@
   color: var(--fg);
   opacity: 0.8;
 }
+.fill-plan {
+  margin-top: 0.8rem;
+  padding: 0.65rem;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+}
+.fill-plan button {
+  width: 100%;
+}
+.fill-plan button:disabled {
+  cursor: not-allowed;
+}
+.apply-review .fill-plan label:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-block: 0.65rem;
+}
+.apply-review .fill-plan input[type='checkbox'] {
+  width: auto;
+  flex: none;
+  accent-color: var(--accent);
+}
+.fill-plan p {
+  margin-bottom: 0.6rem;
+}

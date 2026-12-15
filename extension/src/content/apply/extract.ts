@@ -3,6 +3,8 @@ import { postingKey } from '../../shared/apply-review.ts';
 import { extractForm } from '../../background/vendored/apply/web/src/lib/apply/extract.ts';
 import { isSensitiveQuestion } from '../../background/vendored/apply/web/src/lib/apply/sensitive-questions.mjs';
 
+const documentKey = crypto.randomUUID();
+
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 function populated(el: Control) {
@@ -41,6 +43,7 @@ export async function inspectApplicationForm() {
   }
   return {
     host,
+    documentKey,
     key,
     fields: fields
       .filter((field) => field.type !== 'password')

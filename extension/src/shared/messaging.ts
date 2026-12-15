@@ -1,3 +1,4 @@
+import type { FillRequest } from './apply-plan.ts';
 import type { inspectApplicationForm } from '../content/apply/extract.ts';
 import { defineExtensionMessaging } from '@webext-core/messaging';
 
@@ -80,6 +81,7 @@ interface JobFoundryProtocol {
   'popup:autoConnect': () => AutoConnectResult;
   'content:jobsDiscovered': (payload: JobsDiscoveredPayload) => JobsDiscoveredResult;
   'content:inspectApplicationForm': () => ReturnType<typeof inspectApplicationForm>;
+  'content:fillApproved': (request: FillRequest) => Promise<string[]>;
   'content:extractActiveJob': () => ExtractActiveJobResult;
 }
 /* eslint-enable no-unused-vars, @typescript-eslint/no-unused-vars */

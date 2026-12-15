@@ -132,7 +132,7 @@ npm --workspace=server/web test
 
 ---
 
-## Application form extraction
+## Application review and autofill
 
 Use **Open Posting** in the dashboard to open the employer site in a normal tab.
 Go to the application form on Greenhouse, Lever or Ashby. Click the JobFoundry
@@ -141,6 +141,19 @@ in the sidebar if you want the review to stay open while you edit the form. Sear
 You can also review without selecting a role. Run the review again after edits,
 navigation or a new form step. This snapshot reports field status without filling,
 uploading or submitting anything. Login and CAPTCHA prompts require manual action.
+
+When the selected posting matches and has not been marked applied, choose
+**Preview autofill**. Check the suggested contact details from your active résumé.
+Select only the values you want to share. If a résumé upload is available,
+**Download this PDF** lets you inspect the exact job artifact before you opt in
+to attaching it. The displayed version is the first 12 characters of its SHA-256
+digest. PDFs larger than 10 MiB require manual upload.
+
+Click **Fill selected fields** to write the approved values to the live form.
+The employer may receive these changes immediately. Verify the result yourself
+and handle repeated entries, declarations, sensitive questions, custom widgets
+and submission manually. The extension checks the local file input only. It
+cannot confirm that the employer has finished processing an upload.
 
 The extension mirrors selected career-ops Apply modules and tests under
 `extension/src/background/vendored/apply/`. Update the allowlist in
