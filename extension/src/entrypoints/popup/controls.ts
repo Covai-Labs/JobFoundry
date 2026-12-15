@@ -150,7 +150,15 @@ function renderReview(form: ReviewedForm) {
     : 'No tracked job selected. Posting identity is unverified.';
   if (job && !warning.textContent) {
     const request = generation;
-    offerFill(plan, job, form, (fields) => confirmFill(form, request, fields));
+    const { apply, takeSelection } = offerFill(plan, job, form);
+    apply.addEventListener(
+      'click',
+      () => {
+        const fields = takeSelection();
+        if (fields.length) void confirmFill(form, request, fields);
+      },
+      { once: true }
+    );
   }
   const missing = form.fields.filter((f) => f.state === 'Missing').length;
   const remaining =

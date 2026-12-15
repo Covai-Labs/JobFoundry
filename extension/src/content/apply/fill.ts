@@ -79,9 +79,7 @@ function setValue(el: Target, approved: ApprovedField) {
     return;
   else {
     // Use the native setter so React's change tracker sees the input event.
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    if (!descriptor?.set) return;
-    descriptor.set.call(el, value);
+    if (!Reflect.set(HTMLInputElement.prototype, 'value', value, el)) return;
   }
   return () => el.value === value && el.validity.valid;
 }
