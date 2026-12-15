@@ -48,6 +48,10 @@ async function verifyFill(sidebar, page, review) {
   await sidebar.locator('#apply-job').selectOption('2');
   await page.bringToFront();
   await page.evaluate(() => {
+    const placeholder = document.querySelector('select').options[0];
+    placeholder.disabled = true;
+    placeholder.value = 'choose-city';
+    placeholder.selected = true;
     for (const name of ['Full name', 'Phone']) {
       const label = document.createElement('label');
       label.append(name, document.createElement('input'));
@@ -64,7 +68,7 @@ async function verifyFill(sidebar, page, review) {
   await fill.waitFor({ state: 'attached' });
   assert.equal(await fill.isDisabled(), true);
   assert.equal(await plan.locator('input').count(), 4);
-  assert.equal(await page.locator('select').inputValue(), '');
+  assert.equal(await page.locator('select').inputValue(), 'choose-city');
   assert.equal(await page.locator('input[type=file]').inputValue(), '');
   await plan.getByLabel(/City/).evaluate((el) => el.click());
   await plan.getByLabel(/Attach resume/).evaluate((el) => el.click());
@@ -79,6 +83,17 @@ async function verifyFill(sidebar, page, review) {
   assert.equal(await page.locator('select').inputValue(), 'Chennai');
   assert.equal(await page.locator('input[type=file]').evaluate((el) => el.files[0].text()), pdf);
   assert.equal(await page.locator('body').getAttribute('data-submitted'), null);
+  // A real selection made after preview must still win.
+  await page.locator('select').evaluate((el) => {
+    el.selectedIndex = 0;
+  });
+  await review();
+  await plan.getByText('Preview autofill').evaluate((el) => el.click());
+  await plan.getByLabel(/City/).evaluate((el) => el.click());
+  await page.locator('select').selectOption('Mumbai');
+  await fill.evaluate((el) => el.click());
+  await sidebar.getByText(/Verified 0 of 1/).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('select').inputValue(), 'Mumbai');
   // A later step can replace an approved control with an unrelated question.
   await review();
   await plan.getByText('Preview autofill').evaluate((el) => el.click());

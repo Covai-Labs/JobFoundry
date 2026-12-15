@@ -7,7 +7,7 @@ const documentKey = crypto.randomUUID();
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-function populated(el: Control) {
+export function populated(el: Control) {
   if (el instanceof HTMLSelectElement) {
     return Array.from(el.selectedOptions).some(
       (option) => Boolean(option.value.trim()) && !option.disabled

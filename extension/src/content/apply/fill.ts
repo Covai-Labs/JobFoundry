@@ -1,4 +1,4 @@
-import { inspectApplicationForm } from './extract.ts';
+import { inspectApplicationForm, populated } from './extract.ts';
 import {
   eligibleFields,
   exactOption,
@@ -24,7 +24,7 @@ async function findTarget(request: FillRequest, approved: ApprovedField) {
     return;
   if (
     el.matches(':disabled,[readonly],[aria-disabled=true]') ||
-    el.value ||
+    (el instanceof HTMLSelectElement ? populated(el) : Boolean(el.value)) ||
     !el.getClientRects().length
   )
     return;
