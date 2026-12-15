@@ -51,11 +51,10 @@ const labels = new Map([
 function fieldKey(field: Field) {
   const label = field.label.toLowerCase().replaceAll('*', '').trim().replace(/:$/, '').trim();
   if (field.type === 'file') {
+    const name = label.replace(/^upload (?:your )?/, '').replace(/ \(pdf\)$/, '');
     if (
       isResumeLabel(label) &&
-      /^(?:upload (?:your )?)?(?:resume|résumé|cv|curriculum vitae|resume\/cv|cv\/resume)(?: \(pdf\))?$/u.test(
-        label
-      )
+      ['resume', 'résumé', 'cv', 'curriculum vitae', 'resume/cv', 'cv/resume'].includes(name)
     )
       return 'pdf';
     return;
@@ -79,7 +78,7 @@ export function eligibleFields(fields: Field[]) {
 export function exactOption(options: string[], input: string) {
   const index = pickComboboxOption(options, input);
   const matches = options.filter((opt) => opt.trim().toLowerCase() === input.trim().toLowerCase());
-  return matches.length === 1 && options[index] === matches[0] ? index : -1;
+  return index >= 0 && matches.length === 1 && options.at(index) === matches[0] ? index : -1;
 }
 
 export function suggestions(fields: Field[], basics: Basics) {

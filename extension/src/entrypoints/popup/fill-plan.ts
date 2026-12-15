@@ -14,18 +14,21 @@ export async function dashboardGet(path: string, query?: URLSearchParams) {
   const { serverUrl, apiKey } = await getConfig();
   if (!serverUrl || !apiKey) throw new Error('Dashboard not connected');
   const endpoint = new URL(serverUrl);
+  if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password)
+    throw new Error('Invalid dashboard URL');
   const base = endpoint.pathname;
   let end = base.length;
   while (end && base[end - 1] === '/') end--;
   endpoint.pathname = base.slice(0, end) + '/api/v1/' + path;
   endpoint.search = query?.toString() ?? '';
-  const response = await fetch(endpoint, {
+  const request = new Request(endpoint, {
     headers: { Authorization: 'Bearer ' + apiKey },
     redirect: 'error',
     credentials: 'omit',
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   });
+  const response = await fetch(request);
   if (!response.ok) throw new Error('Dashboard returned HTTP ' + response.status);
   return response;
 }
@@ -61,7 +64,7 @@ export function offerFill(
   container: HTMLElement,
   job: TrackedJob,
   form: ApplicationForm,
-  confirm: (fields: ApprovedField[]) => Promise<void>
+  confirm: (_fields: ApprovedField[]) => Promise<void>
 ) {
   const root = document.createElement('div');
   root.className = 'fill-plan';
@@ -69,7 +72,7 @@ export function offerFill(
   root.append(prepare);
   container.append(root);
   const file = eligibleFields(form.fields).find((field) => field.type === 'file');
-  const selected = new Map<HTMLInputElement, ApprovedField>();
+  const selected = new Set<ApprovedField>();
   const apply = button('Fill selected fields');
   apply.disabled = true;
   function choice(item: ApprovedField, display: string) {
@@ -77,8 +80,8 @@ export function offerFill(
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.addEventListener('change', () => {
-      if (input.checked) selected.set(input, item);
-      else selected.delete(input);
+      if (input.checked) selected.add(item);
+      else selected.delete(item);
       apply.disabled = selected.size === 0;
     });
     label.append(input, display);
@@ -111,7 +114,9 @@ export function offerFill(
         link.href = URL.createObjectURL(new Blob([pdf.bytes], { type: 'application/pdf' }));
         link.download = 'resume.pdf';
         link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        setTimeout(() => {
+          URL.revokeObjectURL(link.href);
+        }, 30000);
       });
       root.append(download);
     } else if (file) root.append('No valid tailored PDF available. Attach it manually. ');

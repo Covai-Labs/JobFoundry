@@ -36,7 +36,7 @@ async function findTarget(request: FillRequest, approved: ApprovedField) {
 }
 
 function attach(el: HTMLInputElement, value: string) {
-  if (el.files?.length || el.multiple) return;
+  if (el.multiple || (el.files?.length ?? 0) > 0) return;
   const accepts = el.accept.split(',').map((t) => t.trim().toLowerCase());
   if (el.accept && !accepts.some((t) => ['.pdf', 'application/pdf', '*/*'].includes(t))) return;
   const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -57,33 +57,32 @@ function setValue(el: Target, approved: ApprovedField) {
   if (el instanceof HTMLSelectElement) {
     if (el.multiple || approved.type !== 'select') return;
     const options = Array.from(el.options);
-    const option =
-      options[
-        exactOption(
-          options.map((item) => item.text),
-          value
-        )
-      ];
+    const index = exactOption(
+      options.map((item) => item.text),
+      value
+    );
+    if (index < 0) return;
+    const option = options.at(index);
     if (
-      !option ||
-      !option.value ||
+      !option?.value ||
       option.matches(':disabled') ||
       options.filter((item) => item.value === option.value).length !== 1
     )
       return;
     value = option.value;
+    el.value = value;
   } else if (
     !['text', 'email', 'url', 'tel'].includes(el.type) ||
     el.type !== approved.type ||
     (el.maxLength >= 0 && value.length > el.maxLength)
   )
     return;
-  // Use the native setter so React's change tracker sees the input event.
-  const prototype =
-    el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
-  if (!setter) return;
-  setter.call(el, value);
+  else {
+    // Use the native setter so React's change tracker sees the input event.
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (!descriptor?.set) return;
+    descriptor.set.call(el, value);
+  }
   return () => el.value === value && el.validity.valid;
 }
 
