@@ -2930,16 +2930,24 @@ export function buildApp({
   );
 
   // GET /api/v1/jobs/:id/application - Fetch recorded application submission snapshot
-  app.get('/api/v1/jobs/:id/application', async (request, reply) => {
-    if (!authenticate(request, reply)) return;
-    const { id } = request.params;
-    const userId = request.user.id;
-    if (!canAccessJob(userId, id) || !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(id)) {
-      return reply.code(404).send({ error: 'job not found' });
+  app.get(
+    '/api/v1/jobs/:id/application',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      rateLimit: { max: 60, timeWindow: '1 minute' },
+    },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, 60)) return;
+      if (!authenticate(request, reply)) return;
+      const { id } = request.params;
+      const userId = request.user.id;
+      if (!canAccessJob(userId, id) || !db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'job not found' });
+      }
+      const application = getApplicationSubmission(db, { userId, jobId: id });
+      return { ok: true, application };
     }
-    const application = getApplicationSubmission(db, { userId, jobId: id });
-    return { ok: true, application };
-  });
+  );
 
   // POST /api/v1/jobs/:id/application - Confirm application submission & mark job applied
   app.post(
