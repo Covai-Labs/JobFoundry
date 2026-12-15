@@ -5,7 +5,8 @@ import { getConfig } from '../../shared/config.ts';
 import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
 import { createReviewControls } from './review-controls.ts';
-import { dashboardGet, offerFill } from './fill-plan.ts';
+import { dashboardGet } from '../../shared/apply-client.ts';
+import { offerFill } from './fill-plan.ts';
 import type { ApplicationForm, ApprovedField } from '../../shared/apply-plan.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 
@@ -150,11 +151,11 @@ function renderReview(form: ReviewedForm) {
     : 'No tracked job selected. Posting identity is unverified.';
   if (job && !warning.textContent) {
     const request = generation;
-    const { apply, takeSelection } = offerFill(plan, job, form);
-    apply.addEventListener(
+    const preview = offerFill(plan, job, form);
+    preview.apply.addEventListener(
       'click',
       () => {
-        const fields = takeSelection();
+        const fields = preview.takeSelection();
         if (fields.length) void confirmFill(form, request, fields);
       },
       { once: true }

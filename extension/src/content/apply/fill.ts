@@ -70,17 +70,14 @@ function setValue(el: Target, approved: ApprovedField) {
     )
       return;
     value = option.value;
-    el.value = value;
   } else if (
     !['text', 'email', 'url', 'tel'].includes(el.type) ||
     el.type !== approved.type ||
     (el.maxLength >= 0 && value.length > el.maxLength)
   )
     return;
-  else {
-    // Use the native setter so React's change tracker sees the input event.
-    if (!Reflect.set(HTMLInputElement.prototype, 'value', value, el)) return;
-  }
+  // The isolated content script sees native controls without page-side setter overrides.
+  el.value = value;
   return () => el.value === value && el.validity.valid;
 }
 
