@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
+async function verifyTheme(sidebar, colorScheme) {
+  await sidebar.emulateMedia({ colorScheme });
+  if (process.env.APPLY_SCREENSHOTS)
+    await sidebar.screenshot({
+      path: resolve(process.env.APPLY_SCREENSHOTS, colorScheme + '.png'),
+      fullPage: true,
+    });
+  assert.equal(
+    await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true
+  );
+  assert.equal(
+    await sidebar
+      .locator('#apply-review')
+      .evaluate((el) => getComputedStyle(el).color === getComputedStyle(document.body).color),
+    true
+  );
+}
+
 const extension = resolve(import.meta.dirname, '../.output/chrome-mv3');
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium',
@@ -20,9 +39,9 @@ try {
           contentType: 'text/html',
           body: `<form>
       <label>Email<input type="email" required value="private@example.org"></label>
-      <label>Password<input type="password" value="secret"></label>
-      <label>City<select><option>Choose</option><option>Chennai</option><option>Mumbai</option></select></label>
-      <label>Resume<input type="file"></label>
+      <label>Password<input type="password" hidden value="secret"></label>
+      <label>City<select required><option value="">Choose</option><option>Chennai</option><option>Mumbai</option></select></label>
+      <label>Resume<input type="file" required></label>
       <button type="submit">Submit</button>
     </form>`,
         })
@@ -30,7 +49,7 @@ try {
   );
   await page.goto(url);
   assert.equal(await page.locator('[data-co-field]').count(), 0);
-  const fields = await worker.evaluate(async (url) => {
+  const { fields } = await worker.evaluate(async (url) => {
     const [tab] = await globalThis.chrome.tabs.query({ url });
     const response = await globalThis.chrome.tabs.sendMessage(tab.id, {
       id: 1,
@@ -52,7 +71,150 @@ try {
   assert.ok(fields.every((field) => !('value' in field)));
   assert.equal(await page.locator('input[type=email]').inputValue(), 'private@example.org');
   assert.equal(await page.locator('input[type=file]').getAttribute('data-co-field'), fields[2].id);
-  console.log('Bundled Apply extraction passed in Chromium.');
+  const sidebar = await context.newPage();
+  await sidebar.setViewportSize({ width: 340, height: 760 });
+  sidebar.setDefaultTimeout(4500);
+  await worker.evaluate(() =>
+    globalThis.chrome.storage.sync.set({
+      'jobfoundry-config': {
+        serverUrl: 'https://dashboard.invalid/base///',
+        apiKey: 'fixture',
+        passiveMode: false,
+      },
+    })
+  );
+  await sidebar.route('https://dashboard.invalid/base/api/v1/jobs?**', (route) =>
+    route.fulfill({
+      json: {
+        jobs: [{ id: '1', title: 'Engineer', company: 'Fixture', status: 'applied', url }],
+        total: 1,
+      },
+    })
+  );
+  await sidebar.goto(new URL('/sidepanel.html', worker.url()).href);
+  await sidebar.locator('#apply-review summary').click();
+  await sidebar.getByLabel('Find a tracked job').fill('Engineer');
+  await sidebar.locator('#apply-search button').click();
+  await sidebar.getByLabel('Tracked job', { exact: true }).selectOption('1');
+  await page.bringToFront();
+  const review = async () => {
+    await sidebar.locator('#apply-scan').evaluate((button) => button.click());
+    await sidebar.waitForFunction(() => !document.querySelector('#apply-scan').disabled, null, {
+      polling: 100,
+    });
+  };
+  await review();
+  const rows = sidebar.locator('#apply-fields li');
+  assert.equal(await rows.count(), 3, await sidebar.locator('#apply-message').textContent());
+  assert.match(await rows.first().textContent(), /Filled/);
+  assert.match(await rows.last().textContent(), /Missing/);
+  assert.match(await sidebar.locator('#apply-warning').textContent(), /Already marked applied/);
+  await verifyTheme(sidebar, 'light');
+  await verifyTheme(sidebar, 'dark');
+  assert.match(await rows.nth(1).textContent(), /Missing/);
+  await page
+    .locator('select')
+    .evaluate((el) => el.add(new Option('Choose not to disclose', 'decline', true, true)));
+  await review();
+  assert.match(await rows.nth(1).textContent(), /Filled/);
+  await page.locator('input[type=password]').evaluate((el) => (el.hidden = false));
+  await review();
+  assert.equal(await rows.count(), 0);
+  assert.match(await sidebar.locator('#apply-message').textContent(), /Sign in/);
+  await page.evaluate(() => {
+    const captcha = document.createElement('div');
+    captcha.className = 'h-captcha';
+    captcha.textContent = 'Complete challenge';
+    document.body.replaceChildren(captcha);
+  });
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /CAPTCHA/);
+  assert.equal(await rows.count(), 0);
+  await page.evaluate(() => {
+    const label = document.createElement('label');
+    label.append('Phone', document.createElement('input'));
+    const completed = document.createElement('input');
+    completed.type = 'hidden';
+    completed.name = 'h-captcha-response';
+    completed.value = 'fixture';
+    document.body.append(completed, label);
+  });
+  await review();
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().textContent(), /Phone/);
+  await page.unrouteAll();
+  const fixtures = new Map([
+    ['jobs.lever.co', 'lever.html'],
+    ['employer.invalid', 'employer.html'],
+    ['jobs.ashbyhq.com', 'ashby.html'],
+  ]);
+  await page.route('**/*', (route) => {
+    const file = fixtures.get(new URL(route.request().url()).hostname);
+    if (!file) return route.abort();
+    return route.fulfill({ path: resolve(import.meta.dirname, '../test/fixtures/apply', file) });
+  });
+  await page.goto('https://employer.invalid/jobs');
+  const frame = page.frameLocator('iframe');
+  await frame.getByText('Continue').waitFor();
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /^jobs\.lever\.co · /);
+  await page.evaluate(() => {
+    const login = document.createElement('input');
+    login.type = 'password';
+    document.body.append(login);
+  });
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /Sign in/);
+  assert.equal(await rows.count(), 0);
+  await page.locator('input[type=password]').evaluate((el) => el.remove());
+  await frame.getByText('Continue').click();
+  await frame.getByText('Portfolio').waitFor();
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /^jobs\.ashbyhq\.com · /);
+  assert.match(await sidebar.locator('#apply-warning').textContent(), /Different posting/);
+  assert.equal(await rows.count(), 1);
+  // Exercise the toolbar popup document with the employer tab still active.
+  const popup = await context.newPage();
+  popup.setDefaultTimeout(4500);
+  await popup.goto(new URL('/popup.html', worker.url()).href);
+  await popup.locator('#apply-review summary').click();
+  await page.bringToFront();
+  await popup.locator('#apply-scan').evaluate((button) => button.click());
+  await popup.locator('#apply-fields li').waitFor({ state: 'attached' });
+  assert.match(await popup.locator('#apply-fields').textContent(), /Portfolio/);
+  assert.match(await popup.locator('#apply-warning').textContent(), /No tracked job/);
+  assert.equal(await frame.locator('input').inputValue(), '');
+  await page.evaluate(() => {
+    const extra = document.createElement('iframe');
+    extra.src = 'https://jobs.lever.co/acme/other/apply';
+    document.body.append(extra);
+  });
+  await page.frameLocator('iframe').last().getByText('Continue').waitFor();
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /Multiple forms/);
+  assert.equal(await rows.count(), 0);
+  // Simulate a disappearing second frame after the first one supplied valid fields.
+  await sidebar.evaluate(() => {
+    const tabs = globalThis.chrome.tabs;
+    const send = tabs.sendMessage;
+    let inspected = 0;
+    tabs.sendMessage = function (tabId, message, options, respond) {
+      if (message.type === 'content:inspectApplicationForm' && ++inspected === 2) {
+        tabs.sendMessage = send;
+        respond(undefined);
+        return;
+      }
+      send.call(tabs, tabId, message, options, respond);
+    };
+  });
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /cannot be inspected/);
+  assert.equal(await rows.count(), 0);
+  await page.locator('iframe').evaluateAll((frames) => frames.forEach((frame) => frame.remove()));
+  await review();
+  assert.match(await sidebar.locator('#apply-message').textContent(), /No accessible application/);
+  assert.equal(await rows.count(), 0);
+  console.log('Bundled Apply extraction, popup and sidebar passed in Chromium.');
 } finally {
   await context.close();
 }

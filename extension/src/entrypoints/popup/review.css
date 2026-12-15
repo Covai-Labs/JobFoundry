@@ -1,0 +1,79 @@
+.apply-review {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem;
+  background: var(--bg-card);
+  color: var(--fg);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.apply-review summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.apply-review form,
+.apply-review label:not([hidden]),
+#apply-scan,
+#apply-message,
+.apply-review p:not(:empty) {
+  display: block;
+  margin-top: 0.75rem;
+}
+.apply-row {
+  display: flex;
+  gap: 0.4rem;
+}
+.apply-review input,
+.apply-review select,
+#apply-scan {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  padding: 0.55rem;
+  font: inherit;
+}
+.apply-review select,
+.apply-row {
+  margin-top: 0.35rem;
+}
+#apply-scan {
+  font-weight: 650;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+}
+#apply-scan:disabled {
+  cursor: progress;
+}
+#apply-warning {
+  border-inline-start: 3px solid var(--amber);
+  padding-inline-start: 0.55rem;
+}
+#apply-fields {
+  list-style: none;
+}
+#apply-fields li {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+#apply-fields span {
+  display: block;
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+.apply-row button {
+  flex: none;
+  white-space: nowrap;
+}
+.apply-review button {
+  appearance: none;
+  transition: none;
+}
+.apply-review input::placeholder {
+  color: var(--fg);
+  opacity: 0.8;
+}

@@ -134,6 +134,14 @@ npm --workspace=server/web test
 
 ## Application form extraction
 
+Use **Open Posting** in the dashboard to open the employer site in a normal tab.
+Go to the application form on Greenhouse, Lever or Ashby. Click the JobFoundry
+toolbar icon and expand **Review an application**. The same controls are available
+in the sidebar if you want the review to stay open while you edit the form. Search for a tracked role, select it and click **Review current tab**.
+You can also review without selecting a role. Run the review again after edits,
+navigation or a new form step. This snapshot reports field status without filling,
+uploading or submitting anything. Login and CAPTCHA prompts require manual action.
+
 The extension mirrors selected career-ops Apply modules and tests under
 `extension/src/background/vendored/apply/`. Update the allowlist in
 `extension/scripts/vendor-apply.mjs` and keep browser adaptations in
