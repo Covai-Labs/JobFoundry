@@ -5,11 +5,15 @@ import { getConfig } from '../../shared/config.ts';
 import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
 import { createReviewControls } from './review-controls.ts';
-import type { inspectApplicationForm } from '../../content/apply/extract.ts';
+import { dashboardGet } from '../../shared/apply-client.ts';
+import { offerFill } from './fill-plan.ts';
+import type { ApplicationForm, ApprovedField } from '../../shared/apply-plan.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 
 const { panel, search, picker, select, query, scan, message, warning, list } =
   createReviewControls();
+const plan = document.createElement('div');
+list.after(plan);
 let jobs: TrackedJob[] = [];
 let generation = 0;
 let searchId = 0;
@@ -21,6 +25,7 @@ function reset(text: string) {
   message.textContent = text;
   warning.textContent = '';
   list.replaceChildren();
+  plan.replaceChildren();
   scan.disabled = false;
 }
 
@@ -53,19 +58,7 @@ async function searchJobs() {
       limit: '25',
       sort_by: 'updated_at',
     });
-    const endpoint = new URL(serverUrl);
-    const path = endpoint.pathname;
-    let end = path.length;
-    while (end && path[end - 1] === '/') end--;
-    endpoint.pathname = path.slice(0, end) + '/api/v1/jobs';
-    endpoint.search = params.toString();
-    const response = await fetch(endpoint, {
-      headers: { Authorization: 'Bearer ' + apiKey },
-      redirect: 'error',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error('Job search failed with HTTP ' + response.status);
+    const response = await dashboardGet('jobs', params);
     const data = await response.json();
     if (id !== searchId) return;
     jobs = data.jobs.map(({ id, title, company, status, url }: TrackedJob) => ({
@@ -112,9 +105,9 @@ browser.tabs.onUpdated.addListener((id, change) => {
   if (id === reviewedTab && (change.url || change.status === 'loading')) invalidate();
 });
 
-type ApplicationForm = NonNullable<Awaited<ReturnType<typeof inspectApplicationForm>>>;
+type ReviewedForm = ApplicationForm & { frameId: number; tabId: number };
 
-async function inspectFrames(tabId: number, request: number): Promise<ApplicationForm | undefined> {
+async function inspectFrames(tabId: number, request: number): Promise<ReviewedForm | undefined> {
   // Discover the actual ATS frame after redirects. No page text or stored job data is injected.
   const frames = await browser.scripting.executeScript({
     target: { tabId, allFrames: true },
@@ -129,7 +122,7 @@ async function inspectFrames(tabId: number, request: number): Promise<Applicatio
     reset('Complete the CAPTCHA yourself, then review again.');
     return;
   }
-  let match: ApplicationForm | undefined;
+  let match: ReviewedForm | undefined;
   for (const { frameId, result } of frames) {
     if (result !== 'application') continue;
     const form = await sendMessage('content:inspectApplicationForm', undefined, {
@@ -142,7 +135,7 @@ async function inspectFrames(tabId: number, request: number): Promise<Applicatio
       reset('Multiple forms found. Open the intended form in its own tab.');
       return;
     }
-    match = form;
+    match = { ...form, tabId, frameId };
   }
   if (!match)
     reset(
@@ -151,11 +144,23 @@ async function inspectFrames(tabId: number, request: number): Promise<Applicatio
   return match;
 }
 
-function renderReview(form: ApplicationForm) {
+function renderReview(form: ReviewedForm) {
   const job = jobs.find((item) => item.id === select.value);
   warning.textContent = job
     ? jobWarning(job, form.key)
     : 'No tracked job selected. Posting identity is unverified.';
+  if (job && !warning.textContent) {
+    const request = generation;
+    const preview = offerFill(plan, job, form);
+    preview.apply.addEventListener(
+      'click',
+      () => {
+        const fields = preview.takeSelection();
+        if (fields.length) void confirmFill(form, request, fields);
+      },
+      { once: true }
+    );
+  }
   const missing = form.fields.filter((f) => f.state === 'Missing').length;
   const remaining =
     missing === 1 ? '1 required field is blank.' : `${missing} required fields are blank.`;
@@ -172,6 +177,45 @@ function renderReview(form: ApplicationForm) {
       .join(' · ');
     row.append(field.label || 'Unlabeled ' + field.type, status);
     list.append(row);
+  }
+}
+
+async function confirmFill(previous: ReviewedForm, request: number, fields: ApprovedField[]) {
+  if (request !== generation) return;
+  scan.disabled = true;
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (request !== generation) return;
+    if (tab?.id !== previous.tabId) {
+      reset('Tab changed. Review again.');
+      return;
+    }
+    const form = await inspectFrames(previous.tabId, request);
+    if (request !== generation || !form) return;
+    if (
+      form.documentKey !== previous.documentKey ||
+      form.frameId !== previous.frameId ||
+      form.key !== previous.key
+    ) {
+      reset('Application changed. Review again.');
+      return;
+    }
+    const filled = await sendMessage(
+      'content:fillApproved',
+      { key: form.key, documentKey: form.documentKey, fields },
+      { tabId: form.tabId, frameId: form.frameId }
+    );
+    if (request !== generation) return;
+    const skipped = fields
+      .filter((field) => !filled.includes(field.id))
+      .map((field) => field.label);
+    reset(
+      `Verified ${filled.length} of ${fields.length} selected fields. Check the employer form before submitting.`
+    );
+    if (skipped.length) warning.textContent = 'Check or complete manually — ' + skipped.join(', ');
+  } catch {
+    if (request === generation)
+      reset('Could not verify autofill. Check the form and attach the PDF manually if needed.');
   }
 }
 
