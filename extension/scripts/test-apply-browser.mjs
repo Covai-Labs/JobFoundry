@@ -89,6 +89,22 @@ async function verifyScreening(sidebar, page, review) {
   assert.equal(calls, 2);
   await click('Saved screening answers');
   await panel.getByText('Delete saved answer').waitFor({ state: 'attached' });
+  const stored = panel.getByLabel('describe your experience', { exact: true });
+  await stored.fill('Updated answer');
+  await panel.getByText('Update saved answer').evaluate((button) => {
+    const original = Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      };
+      button.click();
+    } finally {
+      Storage.prototype.setItem = original;
+    }
+  });
+  assert.equal(await stored.inputValue(), 'Updated answer');
+  await click('Save failed. Retry');
+  await panel.getByText('Saved', { exact: true }).waitFor({ state: 'attached' });
   await click('Delete saved answer');
   assert.equal(await panel.getByText('Delete saved answer').count(), 0);
   await page.evaluate(() => {

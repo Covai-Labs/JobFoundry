@@ -29,7 +29,7 @@ test('copilot API endpoints in ingest', async (t) => {
   const db = openDb({ path: ':memory:' });
   const app = buildApp({
     db,
-    apiKeys: ['test-api-key'],
+    apiKeys: ['test-api-key', 'legacy-fixture'],
     artifactsDir,
     serverUrl: 'http://localhost:8080',
     logger: false,
@@ -95,6 +95,12 @@ test('copilot API endpoints in ingest', async (t) => {
   assert.equal((await screen('https://example.com/job/1', 'invalid')).statusCode, 401);
   assert.equal((await screen('https://example.com/job/2')).statusCode, 409);
   assert.deepEqual((await screen('https://example.com/job/1')).json(), { answer: null });
+
+  assert.equal((await screen('https://example.com/job/1', 'legacy-fixture')).statusCode, 200);
+  db.prepare(
+    'INSERT INTO users (id,email,password_hash,api_key,created_at,updated_at) VALUES (?,?,?,?,?,?)'
+  ).run('other', 'other@example.org', 'hash', 'other-fixture', 1000, 1000);
+  assert.equal((await screen('https://example.com/job/1', 'other-fixture')).statusCode, 404);
 
   // 4. Copilot requires active master resume
   const noResumeOutreach = await app.inject({

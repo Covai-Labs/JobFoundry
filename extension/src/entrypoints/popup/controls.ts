@@ -6,6 +6,7 @@ import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
 import { createReviewControls } from './review-controls.ts';
 import { dashboardGet } from '../../shared/apply-client.ts';
+import { answerNamespace } from '../../shared/screening.ts';
 import { answerLibrary, offerScreening } from './screening.ts';
 import { offerFill } from './fill-plan.ts';
 import type { ApplicationForm, ApprovedField } from '../../shared/apply-plan.ts';
@@ -16,7 +17,7 @@ const { panel, search, picker, select, query, scan, message, warning, list } =
 const plan = document.createElement('div');
 list.after(plan);
 const clearLibrary = answerLibrary(panel);
-let jobs: TrackedJob[] = [];
+let jobs: (TrackedJob & { namespace: string })[] = [];
 let generation = 0;
 let searchId = 0;
 let reviewedTab: number | undefined;
@@ -50,7 +51,8 @@ async function searchJobs() {
   const id = searchId;
   message.textContent = 'Searching tracked jobs…';
   try {
-    const { serverUrl, apiKey } = await getConfig();
+    const config = await getConfig();
+    const { serverUrl, apiKey } = config;
     if (id !== searchId) return;
     if (!serverUrl || !apiKey) {
       reset('Connect your dashboard to search tracked jobs.');
@@ -61,11 +63,13 @@ async function searchJobs() {
       limit: '25',
       sort_by: 'updated_at',
     });
-    const response = await dashboardGet('jobs', params);
+    const namespace = await answerNamespace(serverUrl, apiKey);
+    const response = await dashboardGet('jobs', params, { getConfig: async () => config });
     const data = await response.json();
     if (id !== searchId) return;
     jobs = data.jobs.map(({ id, title, company, status, url }: TrackedJob) => ({
       id,
+      namespace,
       title,
       company,
       status,

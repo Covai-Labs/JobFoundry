@@ -40,8 +40,10 @@ export function screeningPayload(question, job, facts, config) {
 export function screeningAnswer(facts, result) {
   if (result?.validation_warning || result?.knockout_warning) return null;
   const ids = result?.answer;
-  if (typeof ids !== 'string' || !/^[1-9]\d?(?:, ?[1-9]\d?){0,2}$/.test(ids)) return null;
-  const selected = ids.split(',').map(Number);
+  if (typeof ids !== 'string' || ids.length > 10) return null;
+  const parts = ids.split(',').map((part) => part.trim());
+  if (parts.length > 3 || parts.some((part) => !/^[1-9]\d?$/.test(part))) return null;
+  const selected = parts.map(Number);
   if (new Set(selected).size !== selected.length) return null;
   const lines = selected.map((id) => facts.find((fact) => fact.id === id)?.text);
   return lines.every(Boolean) ? lines.join('\n') : null;

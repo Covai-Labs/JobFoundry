@@ -3630,44 +3630,53 @@ export function buildApp({
   );
 
   // Ephemeral extension drafts must never enter dashboard QA history.
-  app.post('/api/v1/jobs/:id/copilot/screening', async (request, reply) => {
-    if (!checkRateLimit(request, reply, 20) || !authenticate(request, reply)) return;
-    const { id } = request.params;
-    const userId = request.user.id;
-    const question = request.body?.question;
-    if (typeof question !== 'string' || !question.trim() || question.length >= 160)
-      return reply.code(400).send({ error: 'A complete screening question is required.' });
-    const job = db
-      .prepare(
-        `
-      SELECT j.title, j.company, j.url, u.status FROM jobs j
-      JOIN user_jobs u ON j.id = u.job_id WHERE j.id = ? AND u.user_id = ?
-    `
-      )
-      .get(id, userId);
-    if (!job) return reply.code(404).send({ error: 'Job not found' });
-    if (job.status === 'applied' || job.url !== request.body.jobUrl)
-      return reply.code(409).send({ error: 'Review the tracked job again.' });
-    const facts = screeningFacts(getActiveResume(db, userId)?.resume);
-    if (!facts.length) return { answer: null };
-    const cfg = resolveCopilotConfig(userId);
-    if (isRegisteredUser(db, userId) && !cfg.apiKey)
-      return reply.code(400).send({ error: 'Configure Copilot first.' });
-    try {
-      const port = process.env.TAILOR_PORT || 8081;
-      const response = await safeFetch(`http://127.0.0.1:${port}/api/v1/copilot/qa`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(60000),
-        redirect: 'error',
-        body: JSON.stringify(screeningPayload(question, job, facts, cfg)),
-      });
-      if (response.ok) return { answer: screeningAnswer(facts, await response.json()) };
-    } catch (error) {
-      request.log.warn({ name: error.name }, 'Screening draft unavailable');
+  app.post(
+    '/api/v1/jobs/:id/copilot/screening',
+    {
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      rateLimit: { max: 20, timeWindow: '1 minute' },
+    },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, 20) || !authenticate(request, reply)) return;
+      const { id } = request.params;
+      const userId = request.user.id;
+      const question = request.body?.question;
+      if (typeof question !== 'string' || !question.trim() || question.length >= 160)
+        return reply.code(400).send({ error: 'A complete screening question is required.' });
+      // Keep access and status consistent with GET /jobs, including single-user installs.
+      const job =
+        userId === 'legacy-admin' || userId === 'dev-user'
+          ? db.prepare('SELECT title, company, url, status FROM jobs WHERE id = ?').get(id)
+          : db
+              .prepare(
+                `SELECT j.title, j.company, j.url, u.status FROM jobs j
+          JOIN user_jobs u ON j.id = u.job_id WHERE j.id = ? AND u.user_id = ?`
+              )
+              .get(id, userId);
+      if (!job) return reply.code(404).send({ error: 'Job not found' });
+      if (job.status === 'applied' || job.url !== request.body.jobUrl)
+        return reply.code(409).send({ error: 'Review the tracked job again.' });
+      const facts = screeningFacts(getActiveResume(db, userId)?.resume);
+      if (!facts.length) return { answer: null };
+      const cfg = resolveCopilotConfig(userId);
+      if (isRegisteredUser(db, userId) && !cfg.apiKey)
+        return reply.code(400).send({ error: 'Configure Copilot first.' });
+      try {
+        const port = process.env.TAILOR_PORT || 8081;
+        const response = await safeFetch(`http://127.0.0.1:${port}/api/v1/copilot/qa`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(60000),
+          redirect: 'error',
+          body: JSON.stringify(screeningPayload(question, job, facts, cfg)),
+        });
+        if (response.ok) return { answer: screeningAnswer(facts, await response.json()) };
+      } catch (error) {
+        request.log.warn({ name: error.name }, 'Screening draft unavailable');
+      }
+      return reply.code(502).send({ error: 'Screening draft unavailable.' });
     }
-    return reply.code(502).send({ error: 'Screening draft unavailable.' });
-  });
+  );
 
   // POST /api/v1/jobs/:id/copilot/qa - Answer screening question
   app.post(

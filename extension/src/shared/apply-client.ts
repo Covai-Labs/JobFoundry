@@ -1,3 +1,4 @@
+import { answerNamespace } from './screening.ts';
 import { getConfig as readConfig } from './config.ts';
 
 function dashboardEndpoint(
@@ -34,9 +35,18 @@ export async function dashboardGet(
   return dashboardRequest(await getConfig(), path, query, fetchImpl);
 }
 
-export async function requestDraft(job: { id: string; url: string }, question: string) {
+export async function requestDraft(
+  job: { id: string; url: string; namespace: string },
+  question: string
+) {
   if (!/^[a-zA-Z0-9_-]+$/.test(job.id)) throw new Error('Invalid job');
   const config = await readConfig();
+  if (
+    !config.serverUrl ||
+    !config.apiKey ||
+    (await answerNamespace(config.serverUrl, config.apiKey)) !== job.namespace
+  )
+    throw new Error('Connection changed');
   const response = await dashboardRequest(
     config,
     'jobs/' + job.id + '/copilot/screening',

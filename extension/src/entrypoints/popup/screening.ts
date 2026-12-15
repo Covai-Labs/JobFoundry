@@ -55,15 +55,23 @@ export function answerLibrary(panel: HTMLElement) {
       const remove = button('Delete saved answer');
       update.addEventListener('click', () => {
         if (!input.value.trim()) return;
-        localStorage.setItem(key, input.value.trim());
-        update.textContent = 'Saved';
+        try {
+          localStorage.setItem(key, input.value.trim());
+          update.textContent = 'Saved';
+        } catch {
+          update.textContent = 'Save failed. Retry';
+        }
       });
       input.addEventListener('input', () => {
         update.textContent = 'Update saved answer';
       });
       remove.addEventListener('click', () => {
-        localStorage.removeItem(key);
-        row.remove();
+        try {
+          localStorage.removeItem(key);
+          row.remove();
+        } catch {
+          remove.textContent = 'Delete failed. Retry';
+        }
       });
       row.append(label, update, remove);
       content.append(row);
@@ -71,7 +79,10 @@ export function answerLibrary(panel: HTMLElement) {
     if (!content.childElementCount) content.textContent = 'No answers saved for this connection.';
   }
   library.addEventListener('toggle', () => {
-    if (!library.open) return clear();
+    if (!library.open) {
+      clear();
+      return;
+    }
     void load().catch(() => {
       content.textContent = 'Saved answers unavailable.';
     });
@@ -81,7 +92,7 @@ export function answerLibrary(panel: HTMLElement) {
 
 type Recheck = () => Promise<ApplicationForm | undefined>;
 
-function editor(field: Field, job: TrackedJob, recheck: Recheck) {
+function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: Recheck) {
   const box = document.createElement('div');
   const label = document.createElement('label');
   const input = document.createElement('textarea');
@@ -114,7 +125,7 @@ function editor(field: Field, job: TrackedJob, recheck: Recheck) {
     status.textContent = 'Finding relevant highlights…';
     try {
       const current = await recheck();
-      if (!box.isConnected) return;
+      if (!box.parentElement) return;
       if (
         !current ||
         !screeningFields(current.fields).some(
@@ -143,9 +154,9 @@ function editor(field: Field, job: TrackedJob, recheck: Recheck) {
   draft.addEventListener('click', () => {
     void compose();
   });
-  async function saved(write: boolean) {
+  function saved(write: boolean) {
     try {
-      const key = (await namespace()) + questionKey(field.label);
+      const key = job.namespace + questionKey(field.label);
       if (!box.isConnected) return;
       if (write && input.value.trim()) {
         localStorage.setItem(key, input.value.trim());
@@ -162,17 +173,17 @@ function editor(field: Field, job: TrackedJob, recheck: Recheck) {
     }
   }
   save.addEventListener('click', () => {
-    void saved(true);
+    saved(true);
   });
   reuse.addEventListener('click', () => {
-    void saved(false);
+    saved(false);
   });
   return { box, checked, input, field };
 }
 
 export function offerScreening(
   container: HTMLElement,
-  job: TrackedJob,
+  job: TrackedJob & { namespace: string },
   form: ApplicationForm,
   recheck: Recheck
 ) {
