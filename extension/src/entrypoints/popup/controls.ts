@@ -51,8 +51,8 @@ async function searchJobs() {
   const id = searchId;
   message.textContent = 'Searching tracked jobs…';
   try {
-    const config = await getConfig();
-    const { serverUrl, apiKey } = config;
+    const config = getConfig();
+    const { serverUrl, apiKey } = await config;
     if (id !== searchId) return;
     if (!serverUrl || !apiKey) {
       reset('Connect your dashboard to search tracked jobs.');
@@ -64,7 +64,7 @@ async function searchJobs() {
       sort_by: 'updated_at',
     });
     const namespace = await answerNamespace(serverUrl, apiKey);
-    const response = await dashboardGet('jobs', params, { getConfig: async () => config });
+    const response = await dashboardGet('jobs', params, { getConfig: () => config });
     const data = await response.json();
     if (id !== searchId) return;
     jobs = data.jobs.map(({ id, title, company, status, url }: TrackedJob) => ({
