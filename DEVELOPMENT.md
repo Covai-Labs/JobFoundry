@@ -155,6 +155,28 @@ and handle repeated entries, declarations, sensitive questions, custom widgets
 and submission manually. The extension checks the local file input only. It
 cannot confirm that the employer has finished processing an upload.
 
+### Screening answers
+
+For a matching tracked job, expand **Screening answers** in the popup or sidebar.
+The editor supports unique, empty experience-related text areas on the same
+three portals. Handle eligibility, pay, consent, truncated or repeated questions
+and other unsupported controls directly on the employer site.
+
+Write an answer manually or choose **Draft with Copilot** for one question.
+The dashboard verifies job ownership and posting URL. Its configured Copilot
+provider receives the question, title, company and up to 32 work or project
+highlights from the active résumé. Only exact excerpts selected by valid IDs
+can become a draft. Missing evidence, model warnings and errors leave the
+answer manual. Check relevance and edit the draft before ticking the approval
+box. Edits clear approval. **Insert checked answers** rechecks the form and
+leaves submission to you.
+
+Drafts last for this review only. **Save for reuse** explicitly stores an
+answer in this browser's extension storage, scoped to the dashboard URL and
+API key. Key rotation starts a separate library. **Load saved answer** requires
+the same question after case and whitespace normalization. Use **Saved screening
+answers** to edit or delete entries, including when the original job is closed.
+
 The extension mirrors selected career-ops Apply modules and tests under
 `extension/src/background/vendored/apply/`. Update the allowlist in
 `extension/scripts/vendor-apply.mjs` and keep browser adaptations in

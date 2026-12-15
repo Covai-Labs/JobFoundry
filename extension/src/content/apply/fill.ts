@@ -1,3 +1,4 @@
+import { screeningFields } from '../../shared/screening.ts';
 import { inspectApplicationForm, populated } from './extract.ts';
 import {
   eligibleFields,
@@ -8,19 +9,28 @@ import {
 } from '../../shared/apply-plan.ts';
 import { isSubmitControl } from '../../background/vendored/apply/web/src/lib/apply/submit-guard.mjs';
 
-type Target = HTMLInputElement | HTMLSelectElement;
+type Target = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 async function findTarget(request: FillRequest, approved: ApprovedField) {
   const form = await inspectApplicationForm();
   if (!form || form.documentKey !== request.documentKey || form.key !== request.key) return;
-  const field = eligibleFields(form.fields).find(
+  const candidates =
+    approved.type === 'textarea' ? screeningFields(form.fields) : eligibleFields(form.fields);
+  const field = candidates.find(
     (item) =>
       item.id === approved.id && item.type === approved.type && item.label === approved.label
   );
   if (!field) return;
   const matches = document.querySelectorAll(`[data-co-field="${CSS.escape(field.id)}"]`);
   const el = matches[0];
-  if (matches.length !== 1 || !(el instanceof HTMLInputElement || el instanceof HTMLSelectElement))
+  if (
+    matches.length !== 1 ||
+    !(
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLTextAreaElement
+    )
+  )
     return;
   if (
     el.matches(':disabled,[readonly],[aria-disabled=true]') ||
@@ -71,7 +81,7 @@ function setValue(el: Target, approved: ApprovedField) {
       return;
     value = option.value;
   } else if (
-    !['text', 'email', 'url', 'tel'].includes(el.type) ||
+    !['text', 'email', 'url', 'tel', 'textarea'].includes(el.type) ||
     el.type !== approved.type ||
     (el.maxLength >= 0 && value.length > el.maxLength)
   )

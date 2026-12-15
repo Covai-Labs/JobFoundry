@@ -21,6 +21,97 @@ async function verifyTheme(sidebar, colorScheme) {
   );
 }
 
+async function verifyScreening(sidebar, page, review) {
+  const question = 'Describe your experience';
+  await page.evaluate((question) => {
+    for (const text of [
+      question,
+      'Salary expectations based on experience',
+      'Do you need visa sponsorship?',
+    ]) {
+      const label = document.createElement('label');
+      label.append(text, document.createElement('textarea'));
+      document.querySelector('form').append(label);
+    }
+  }, question);
+  let calls = 0;
+  await sidebar.route('**/jobs/2/copilot/screening', (route) => {
+    const body = route.request().postDataJSON();
+    assert.deepEqual(body, { question, jobUrl: page.url() });
+    calls++;
+    return calls === 1
+      ? route.fulfill({ status: 502 })
+      : route.fulfill({ json: { answer: 'Built a queue' } });
+  });
+  const panel = sidebar.locator('#apply-review');
+  const click = async (text) => panel.getByText(text, { exact: true }).evaluate((el) => el.click());
+  const open = async () => {
+    await review();
+    await panel.getByText(/Screening answers ·/).evaluate((el) => el.click());
+  };
+  await open();
+  const input = panel.getByLabel(question, { exact: true });
+  assert.equal(await panel.locator('.screening textarea').count(), 1);
+  await click('Draft with Copilot');
+  await panel.getByText(/Copilot unavailable/).waitFor({ state: 'attached' });
+  await click('Draft with Copilot');
+  await panel.getByText(/Check these résumé excerpts/).waitFor({ state: 'attached' });
+  assert.equal(await input.inputValue(), 'Built a queue');
+  await verifyTheme(sidebar, 'light');
+  await verifyTheme(sidebar, 'dark');
+  const approval = 'I verified this answer. Include it.';
+  await click(approval);
+  await input.fill('Edited by candidate');
+  const insert = 'Insert checked answers';
+  assert.equal(await panel.getByText(insert).isDisabled(), true);
+  await click('Save for reuse');
+  await panel.getByText(/Saved in this browser/).waitFor({ state: 'attached' });
+  await page.bringToFront();
+  await open();
+  await click('Load saved answer');
+  await panel.getByText(/Review this saved/).waitFor({ state: 'attached' });
+  assert.equal(await input.inputValue(), 'Edited by candidate');
+  await click(approval);
+  await page.getByLabel(question).evaluate((el) => {
+    el.parentElement.firstChild.textContent = 'Describe your other projects';
+  });
+  await click(insert);
+  await panel.getByText(/Verified 0 of 1/).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('textarea').first().inputValue(), '');
+  await open();
+  const manual = panel.getByLabel('Describe your other projects');
+  await manual.fill('Manual response');
+  await page.bringToFront();
+  await click(approval);
+  await click(insert);
+  await panel.getByText(/Verified 1 of 1/).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('textarea').first().inputValue(), 'Manual response');
+  assert.equal(calls, 2);
+  await click('Saved screening answers');
+  await panel.getByText('Delete saved answer').waitFor({ state: 'attached' });
+  const stored = panel.getByLabel('describe your experience', { exact: true });
+  await stored.fill('Updated answer');
+  await panel.getByText('Update saved answer').evaluate((button) => {
+    const original = Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      };
+      button.click();
+    } finally {
+      Storage.prototype.setItem = original;
+    }
+  });
+  assert.equal(await stored.inputValue(), 'Updated answer');
+  await click('Save failed. Retry');
+  await panel.getByText('Saved', { exact: true }).waitFor({ state: 'attached' });
+  await click('Delete saved answer');
+  assert.equal(await panel.getByText('Delete saved answer').count(), 0);
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('textarea')) el.parentElement.remove();
+  });
+}
+
 async function verifyFill(sidebar, page, review) {
   const plan = sidebar.locator('.fill-plan');
   assert.equal(await plan.count(), 0);
@@ -180,7 +271,7 @@ try {
     })
   );
   await sidebar.goto(new URL('/sidepanel.html', worker.url()).href);
-  await sidebar.locator('#apply-review summary').click();
+  await sidebar.locator('#apply-review > summary').click();
   await sidebar.getByLabel('Find a tracked job').fill('Engineer');
   await sidebar.locator('#apply-search button').click();
   await sidebar.getByLabel('Tracked job', { exact: true }).selectOption('1');
@@ -201,6 +292,7 @@ try {
   await verifyTheme(sidebar, 'dark');
   assert.match(await rows.nth(1).textContent(), /Missing/);
   await verifyFill(sidebar, page, review);
+  await verifyScreening(sidebar, page, review);
   await sidebar.locator('#apply-job').selectOption('1');
   await page.bringToFront();
   await page
@@ -268,7 +360,7 @@ try {
   const popup = await context.newPage();
   popup.setDefaultTimeout(4500);
   await popup.goto(new URL('/popup.html', worker.url()).href);
-  await popup.locator('#apply-review summary').click();
+  await popup.locator('#apply-review > summary').click();
   await page.bringToFront();
   await popup.locator('#apply-scan').evaluate((button) => button.click());
   await popup.locator('#apply-fields li').waitFor({ state: 'attached' });

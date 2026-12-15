@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -28,7 +29,7 @@ test('copilot API endpoints in ingest', async (t) => {
   const db = openDb({ path: ':memory:' });
   const app = buildApp({
     db,
-    apiKeys: ['test-api-key'],
+    apiKeys: ['test-api-key', 'legacy-fixture'],
     artifactsDir,
     serverUrl: 'http://localhost:8080',
     logger: false,
@@ -84,6 +85,23 @@ test('copilot API endpoints in ingest', async (t) => {
   assert.deepEqual(copilotData.data.qa_history, []);
   assert.equal(copilotData.data.cover_letter, null);
 
+  const screen = (jobUrl, token = 'test-api-key') =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/jobs/job-copilot-1/copilot/screening',
+      headers: { authorization: 'Bearer ' + token },
+      payload: { question: 'Describe your experience', jobUrl },
+    });
+  assert.equal((await screen('https://example.com/job/1', 'invalid')).statusCode, 401);
+  assert.equal((await screen('https://example.com/job/2')).statusCode, 409);
+  assert.deepEqual((await screen('https://example.com/job/1')).json(), { answer: null });
+
+  assert.equal((await screen('https://example.com/job/1', 'legacy-fixture')).statusCode, 200);
+  db.prepare(
+    'INSERT INTO users (id,email,password_hash,api_key,created_at,updated_at) VALUES (?,?,?,?,?,?)'
+  ).run('other', 'other@example.org', 'hash', 'other-fixture', 1000, 1000);
+  assert.equal((await screen('https://example.com/job/1', 'other-fixture')).statusCode, 404);
+
   // 4. Copilot requires active master resume
   const noResumeOutreach = await app.inject({
     method: 'POST',
@@ -101,6 +119,44 @@ test('copilot API endpoints in ingest', async (t) => {
     resumeJson: VALID_RESUME,
     setActive: true,
   });
+
+  // Exercise the authenticated worker boundary without contacting an LLM.
+  db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)').run(
+    'dev-user',
+    'default_llm_api_key',
+    JSON.stringify('fixture-only'),
+    1000
+  );
+  const previousPort = process.env.TAILOR_PORT;
+  let received;
+  const worker = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    received = JSON.parse(body);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ answer: '1' }));
+  });
+  await new Promise((resolve) => worker.listen(0, '127.0.0.1', resolve));
+  try {
+    process.env.TAILOR_PORT = String(worker.address().port);
+    const draft = await screen('https://example.com/job/1');
+    assert.equal(draft.statusCode, 200, draft.payload);
+    assert.deepEqual(draft.json(), { answer: 'Scaled platform to 10M DAU' });
+    assert.equal(received.company, 'CloudCorp');
+    assert.equal(received.resume.basics, undefined);
+    assert.equal(received.constraints, undefined);
+    assert.equal(received.tailored_resume, undefined);
+    const history = await app.inject({
+      method: 'GET',
+      url: '/api/v1/jobs/job-copilot-1/copilot',
+      headers: { authorization: 'Bearer test-api-key' },
+    });
+    assert.deepEqual(history.json().data.qa_history, []);
+  } finally {
+    worker.close();
+    if (previousPort === undefined) delete process.env.TAILOR_PORT;
+    else process.env.TAILOR_PORT = previousPort;
+  }
 
   // 6. QA requires question string
   const badQaResp = await app.inject({

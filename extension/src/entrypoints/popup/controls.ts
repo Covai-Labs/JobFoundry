@@ -6,6 +6,8 @@ import { sendMessage } from '../../shared/messaging.ts';
 import { jobWarning, type TrackedJob } from '../../shared/apply-review.ts';
 import { createReviewControls } from './review-controls.ts';
 import { dashboardGet } from '../../shared/apply-client.ts';
+import { answerNamespace } from '../../shared/screening.ts';
+import { answerLibrary, offerScreening } from './screening.ts';
 import { offerFill } from './fill-plan.ts';
 import type { ApplicationForm, ApprovedField } from '../../shared/apply-plan.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
@@ -14,7 +16,8 @@ const { panel, search, picker, select, query, scan, message, warning, list } =
   createReviewControls();
 const plan = document.createElement('div');
 list.after(plan);
-let jobs: TrackedJob[] = [];
+const clearLibrary = answerLibrary(panel);
+let jobs: (TrackedJob & { namespace: string })[] = [];
 let generation = 0;
 let searchId = 0;
 let reviewedTab: number | undefined;
@@ -26,6 +29,7 @@ function reset(text: string) {
   warning.textContent = '';
   list.replaceChildren();
   plan.replaceChildren();
+  plan.inert = false;
   scan.disabled = false;
 }
 
@@ -47,7 +51,8 @@ async function searchJobs() {
   const id = searchId;
   message.textContent = 'Searching tracked jobs…';
   try {
-    const { serverUrl, apiKey } = await getConfig();
+    const config = getConfig();
+    const { serverUrl, apiKey } = await config;
     if (id !== searchId) return;
     if (!serverUrl || !apiKey) {
       reset('Connect your dashboard to search tracked jobs.');
@@ -58,11 +63,13 @@ async function searchJobs() {
       limit: '25',
       sort_by: 'updated_at',
     });
-    const response = await dashboardGet('jobs', params);
+    const namespace = await answerNamespace(serverUrl, apiKey);
+    const response = await dashboardGet('jobs', params, { getConfig: () => config });
     const data = await response.json();
     if (id !== searchId) return;
     jobs = data.jobs.map(({ id, title, company, status, url }: TrackedJob) => ({
       id,
+      namespace,
       title,
       company,
       status,
@@ -91,7 +98,10 @@ select.addEventListener('change', () => {
 });
 query.addEventListener('input', clearJobs);
 browser.storage.onChanged.addListener((changes) => {
-  if (changes['jobfoundry-config']) clearJobs();
+  if (changes['jobfoundry-config']) {
+    clearLibrary();
+    clearJobs();
+  }
 });
 panel.addEventListener('toggle', () => {
   if (!panel.open) clearJobs();
@@ -151,6 +161,11 @@ function renderReview(form: ReviewedForm) {
     : 'No tracked job selected. Posting identity is unverified.';
   if (job && !warning.textContent) {
     const request = generation;
+    const screening = offerScreening(plan, job, form, () => recheck(form, request));
+    screening?.insert.addEventListener('click', () => {
+      const fields = screening.approved();
+      if (fields.length) void confirmFill(form, request, fields);
+    });
     const preview = offerFill(plan, job, form);
     preview.apply.addEventListener(
       'click',
@@ -180,26 +195,33 @@ function renderReview(form: ReviewedForm) {
   }
 }
 
-async function confirmFill(previous: ReviewedForm, request: number, fields: ApprovedField[]) {
+async function recheck(previous: ReviewedForm, request: number) {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (request !== generation) return;
+  if (tab?.id !== previous.tabId) {
+    reset('Tab changed. Review again.');
+    return;
+  }
+  const form = await inspectFrames(previous.tabId, request);
+  if (request !== generation || !form) return;
+  if (
+    form.documentKey !== previous.documentKey ||
+    form.frameId !== previous.frameId ||
+    form.key !== previous.key
+  ) {
+    reset('Application changed. Review again.');
+    return;
+  }
+  return form;
+}
+
+async function confirmFill(previous: ReviewedForm, request: number, fields: ApprovedField[]) {
+  if (request !== generation || scan.disabled) return;
   scan.disabled = true;
+  plan.inert = true;
   try {
-    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-    if (request !== generation) return;
-    if (tab?.id !== previous.tabId) {
-      reset('Tab changed. Review again.');
-      return;
-    }
-    const form = await inspectFrames(previous.tabId, request);
-    if (request !== generation || !form) return;
-    if (
-      form.documentKey !== previous.documentKey ||
-      form.frameId !== previous.frameId ||
-      form.key !== previous.key
-    ) {
-      reset('Application changed. Review again.');
-      return;
-    }
+    const form = await recheck(previous, request);
+    if (!form || request !== generation) return;
     const filled = await sendMessage(
       'content:fillApproved',
       { key: form.key, documentKey: form.documentKey, fields },
