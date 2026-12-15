@@ -9,6 +9,8 @@ import { dashboardGet } from '../../shared/apply-client.ts';
 import { answerNamespace } from '../../shared/screening.ts';
 import { answerLibrary, offerScreening } from './screening.ts';
 import { offerFill } from './fill-plan.ts';
+import { renderSubmissionPanel } from './submission.ts';
+import { SubmissionSessionState } from '../../shared/apply-submission.ts';
 import type { ApplicationForm, ApprovedField } from '../../shared/apply-plan.ts';
 import { checkApplicationFrame } from '../../shared/apply-frame.ts';
 
@@ -17,6 +19,7 @@ const { panel, search, picker, select, query, scan, message, warning, list } =
 const plan = document.createElement('div');
 list.after(plan);
 const clearLibrary = answerLibrary(panel);
+const session = new SubmissionSessionState();
 let jobs: (TrackedJob & { namespace: string })[] = [];
 let generation = 0;
 let searchId = 0;
@@ -36,6 +39,7 @@ function reset(text: string) {
 function clearJobs() {
   searchId++;
   jobs = [];
+  session.selectJob(null);
   select.replaceChildren();
   picker.hidden = true;
   reset('Search for a tracked job or review the form on its own.');
@@ -94,7 +98,15 @@ async function searchJobs() {
 }
 
 select.addEventListener('change', () => {
+  const selected = jobs.find((item) => item.id === select.value);
+  session.selectJob(selected?.id ?? null);
   reset('Review the active tab to compare this job.');
+  if (selected) {
+    renderSubmissionPanel(plan, {
+      job: selected,
+      session,
+    });
+  }
 });
 query.addEventListener('input', clearJobs);
 browser.storage.onChanged.addListener((changes) => {
@@ -163,10 +175,14 @@ function renderReview(form: ReviewedForm) {
     const request = generation;
     const screening = offerScreening(plan, job, form, () => recheck(form, request));
     screening?.insert.addEventListener('click', () => {
+      const snap = screening.snapshot();
+      session.recordAnswers(snap.approved, snap.drafts);
       const fields = screening.approved();
       if (fields.length) void confirmFill(form, request, fields);
     });
-    const preview = offerFill(plan, job, form);
+    const preview = offerFill(plan, job, form, (version, label) => {
+      session.setCv(version, label);
+    });
     preview.apply.addEventListener(
       'click',
       () => {
@@ -175,6 +191,10 @@ function renderReview(form: ReviewedForm) {
       },
       { once: true }
     );
+    renderSubmissionPanel(plan, {
+      job,
+      session,
+    });
   }
   const missing = form.fields.filter((f) => f.state === 'Missing').length;
   const remaining =
@@ -256,7 +276,26 @@ async function inspect() {
     const tabId = tab.id;
     reviewedTab = tabId;
     const form = await inspectFrames(tabId, request);
-    if (request === generation && form) renderReview(form);
+    if (request !== generation) return;
+    if (form) {
+      renderReview(form);
+      return;
+    }
+    const job = jobs.find((item) => item.id === select.value);
+    if (job) {
+      const status = await sendMessage('content:inspectSubmissionStatus', undefined, {
+        tabId,
+      }).catch(() => null);
+      if (request !== generation) return;
+      if (status) {
+        message.textContent = status.reason;
+        renderSubmissionPanel(plan, {
+          job,
+          session,
+          detection: status,
+        });
+      }
+    }
   } catch {
     if (request === generation)
       reset('This page cannot be inspected. Open the application directly or reload the tab.');

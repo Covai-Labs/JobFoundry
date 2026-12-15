@@ -37,7 +37,12 @@ function button(text: string) {
   return el;
 }
 
-export function offerFill(container: HTMLElement, job: TrackedJob, form: ApplicationForm) {
+export function offerFill(
+  container: HTMLElement,
+  job: TrackedJob,
+  form: ApplicationForm,
+  onCvSelected?: (version: string, label: string) => void
+) {
   const root = document.createElement('div');
   root.className = 'fill-plan';
   const prepare = button('Preview autofill');
@@ -76,6 +81,8 @@ export function offerFill(container: HTMLElement, job: TrackedJob, form: Applica
     if (!basics) root.append('Active résumé unavailable. Enter contact details manually. ');
     if (file && pdf) {
       const { id, type, label } = file;
+      const cvLabel = 'resume.pdf · ' + pdf.version;
+      onCvSelected?.(pdf.version, cvLabel);
       choice(
         { id, type, label, value: pdf.bytes.toBase64() },
         'Attach resume.pdf · ' + Math.ceil(pdf.bytes.length / 1024) + ' KB · ' + pdf.version

@@ -631,6 +631,56 @@ export const JobDetail: React.FC<JobDetailProps> = ({
 
       {/* Body */}
       <div className="triage-workbench-body">
+        {job.application && (
+          <div
+            className="card"
+            style={{
+              padding: '0.75rem 1rem',
+              marginBottom: '1rem',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}
+            >
+              <strong>Application Confirmed</strong>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                {new Date(job.application.confirmed_at).toLocaleDateString()}
+              </span>
+              {(job.application.cv_label || job.application.cv_version) && (
+                <span className="badge badge-indigo">
+                  CV: {job.application.cv_label || job.application.cv_version}
+                </span>
+              )}
+              {job.application.follow_up_at && (
+                <span className="badge badge-amber">
+                  Follow up: {new Date(job.application.follow_up_at).toLocaleDateString()}
+                </span>
+              )}
+            </div>
+            {job.application.answers?.length > 0 && (
+              <details style={{ marginTop: '0.5rem' }}>
+                <summary
+                  style={{ cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                >
+                  Saved answer snapshot (
+                  {job.application.answers.filter((a) => a.status === 'submitted').length}{' '}
+                  submitted, {job.application.answers.filter((a) => a.status === 'draft').length}{' '}
+                  draft)
+                </summary>
+                <ul style={{ marginTop: '0.5rem', paddingLeft: '1.1rem', fontSize: '0.8rem' }}>
+                  {job.application.answers.map((item, idx) => (
+                    <li key={idx} style={{ marginBottom: '0.35rem' }}>
+                      <strong>{item.question}</strong> ({item.status}): {item.answer}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
         {sanitizeSuccess && (
           <div
             style={{

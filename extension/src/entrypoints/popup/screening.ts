@@ -109,6 +109,7 @@ function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: 
   approve.append(checked, 'I verified this answer. Include it.');
   box.append(label, draft, reuse, save, status, approve);
   let waiting = false;
+  let source: 'draft' | 'saved' | 'manual' = 'manual';
   function changed() {
     checked.checked = false;
     checked.disabled = !input.value.trim();
@@ -118,7 +119,10 @@ function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: 
     status.textContent = '';
   }
   changed();
-  input.addEventListener('input', changed);
+  input.addEventListener('input', () => {
+    source = 'manual';
+    changed();
+  });
   async function compose() {
     waiting = true;
     changed();
@@ -138,6 +142,7 @@ function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: 
       const value = await requestDraft(job, field.label);
       if (!box.isConnected || input.value) return;
       input.value = value;
+      if (value) source = 'draft';
       status.textContent = value
         ? 'Check these résumé excerpts and edit for this job.'
         : 'No verified match. Write your own answer.';
@@ -164,6 +169,7 @@ function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: 
       } else if (!write && !input.value) {
         input.value = localStorage.getItem(key) ?? '';
         changed();
+        if (input.value) source = 'saved';
         status.textContent = input.value
           ? 'Review this saved answer for the current role.'
           : 'No saved answer for this exact question.';
@@ -178,7 +184,7 @@ function editor(field: Field, job: TrackedJob & { namespace: string }, recheck: 
   reuse.addEventListener('click', () => {
     saved(false);
   });
-  return { box, checked, input, field };
+  return { box, checked, input, field, getSource: () => source };
 }
 
 export function offerScreening(
@@ -224,5 +230,22 @@ export function offerScreening(
         value: input.value.trim(),
       }));
   }
-  return { insert, approved };
+  function snapshot() {
+    const approvedItems = editors
+      .filter((item) => item.checked.checked && item.input.value.trim())
+      .map((item) => ({
+        question: item.field.label,
+        answer: item.input.value.trim(),
+        source: item.getSource(),
+      }));
+    const draftItems = editors
+      .filter((item) => !item.checked.checked && item.input.value.trim())
+      .map((item) => ({
+        question: item.field.label,
+        answer: item.input.value.trim(),
+        source: 'draft' as const,
+      }));
+    return { approved: approvedItems, drafts: draftItems };
+  }
+  return { insert, approved, snapshot };
 }

@@ -19,6 +19,27 @@ export type JobStatus =
   | 'score_failed'
   | 'tailor_failed';
 
+export interface ApplicationAnswerSnapshot {
+  question: string;
+  answer: string;
+  status: 'submitted' | 'draft';
+  source?: 'draft' | 'saved' | 'manual' | 'autofill';
+}
+
+export interface ApplicationSubmission {
+  id: string;
+  job_id: string;
+  confirmed_at: number;
+  cv_version?: string | null;
+  cv_label?: string | null;
+  answers: ApplicationAnswerSnapshot[];
+  source: 'extension' | 'manual';
+  follow_up_at?: number | null;
+  follow_up_note?: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface Job {
   id: string;
   title: string;
@@ -36,6 +57,7 @@ export interface Job {
   tailored_resume_id?: string | null;
   repost_status?: string | null;
   repost_confidence?: 'high' | 'medium' | 'none' | null;
+  application?: ApplicationSubmission | null;
   created_at: number;
   updated_at: number;
 }

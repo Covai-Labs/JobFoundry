@@ -152,4 +152,22 @@ CREATE TABLE IF NOT EXISTS search_runs (
 
 CREATE INDEX IF NOT EXISTS idx_search_runs_user_created ON search_runs(user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS application_submissions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  confirmed_at INTEGER NOT NULL,
+  cv_version TEXT,
+  cv_label TEXT,
+  answers_json TEXT NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT 'extension',
+  follow_up_at INTEGER,
+  follow_up_note TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(user_id, job_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_application_submissions_user_job ON application_submissions(user_id, job_id);
+
 
