@@ -27,6 +27,9 @@ test('suggest only known, empty profile fields and unambiguous native options', 
     suggestions(inputs, basics).map((f) => f.value),
     [basics.name, basics.location.city, basics.profiles[0].url]
   );
+  assert.equal(exactOption(['Choose', 'New\u00a0York'], 'New York'), 1);
+  assert.equal(exactOption(['New\u00a0York', 'New York'], 'New York'), -1);
+  assert.equal(exactOption(['New York', 'New\u00a0York'], 'New York'), -1);
   assert.equal(exactOption(['New York City'], 'York'), -1);
   assert.equal(exactOption(['York', 'YORK'], 'York'), -1);
 });

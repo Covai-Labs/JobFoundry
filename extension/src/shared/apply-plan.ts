@@ -77,7 +77,9 @@ export function eligibleFields(fields: Field[]) {
 
 export function exactOption(options: string[], input: string) {
   const index = pickComboboxOption(options, input);
-  const matches = options.filter((opt) => opt.trim().toLowerCase() === input.trim().toLowerCase());
+  const normalize = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+  const wanted = normalize(input);
+  const matches = options.filter((opt) => normalize(opt) === wanted);
   return index >= 0 && matches.length === 1 && options.at(index) === matches[0] ? index : -1;
 }
 
