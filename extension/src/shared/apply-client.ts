@@ -1,10 +1,17 @@
 import { getConfig as readConfig } from './config.ts';
 
-function dashboardEndpoint(serverUrl: string, path: string, query?: URLSearchParams) {
+function dashboardEndpoint(
+  serverUrl: string,
+  path: string,
+  query?: URLSearchParams,
+  draft = false
+) {
   if (
-    path !== 'jobs' &&
-    path !== 'resumes/active' &&
-    !/^jobs\/[a-zA-Z0-9_-]+\/artifacts\/resume\.pdf$/.test(path)
+    draft
+      ? !/^jobs\/[a-zA-Z0-9_-]+\/copilot\/screening$/.test(path)
+      : path !== 'jobs' &&
+        path !== 'resumes/active' &&
+        !/^jobs\/[a-zA-Z0-9_-]+\/artifacts\/resume\.pdf$/.test(path)
   )
     throw new Error('Unknown dashboard route');
   const endpoint = new URL(serverUrl);
@@ -24,16 +31,44 @@ export async function dashboardGet(
   query?: URLSearchParams,
   { getConfig = readConfig, fetchImpl = globalThis.fetch } = {}
 ) {
-  const { serverUrl, apiKey } = await getConfig();
+  return dashboardRequest(await getConfig(), path, query, fetchImpl);
+}
+
+export async function requestDraft(job: { id: string; url: string }, question: string) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(job.id)) throw new Error('Invalid job');
+  const config = await readConfig();
+  const response = await dashboardRequest(
+    config,
+    'jobs/' + job.id + '/copilot/screening',
+    undefined,
+    globalThis.fetch,
+    JSON.stringify({ question, jobUrl: job.url })
+  );
+  const data = await response.json();
+  return typeof data.answer === 'string' ? data.answer : '';
+}
+
+async function dashboardRequest(
+  { serverUrl, apiKey }: Awaited<ReturnType<typeof readConfig>>,
+  path: string,
+  query: URLSearchParams | undefined,
+  fetchImpl: typeof fetch,
+  body?: string
+) {
   if (!serverUrl || !apiKey) throw new Error('Dashboard not connected');
-  const endpoint = dashboardEndpoint(serverUrl, path, query);
+  const endpoint = dashboardEndpoint(serverUrl, path, query, Boolean(body));
   if (endpoint.origin !== new URL(serverUrl).origin) throw new Error('Dashboard origin changed');
   const response = await fetchImpl(endpoint, {
-    headers: { Authorization: 'Bearer ' + apiKey },
+    method: body ? 'POST' : 'GET',
+    body,
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     redirect: 'error',
     credentials: 'omit',
     cache: 'no-store',
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(body ? 65000 : 10000),
   });
   if (!response.ok) throw new Error('Dashboard returned HTTP ' + response.status);
   return response;

@@ -103,3 +103,35 @@
 .fill-plan p {
   margin-bottom: 0.6rem;
 }
+.screening {
+  margin-top: 0.8rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+}
+.screening textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  margin-top: 0.45rem;
+  padding: 0.55rem;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.screening button {
+  width: 100%;
+  margin-top: 0.4rem;
+  white-space: normal;
+}
+.screening output {
+  display: block;
+  margin-top: 0.4rem;
+}
+.screening input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--accent);
+}
