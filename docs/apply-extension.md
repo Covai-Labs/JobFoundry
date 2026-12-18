@@ -6,7 +6,7 @@ The JobFoundry browser extension assists candidates with inspecting, filling, an
 
 | Portal | Host Patterns | Form Inspection & Autofill | Local Submission Detection | Manual Fallback |
 | --- | --- | --- | --- | --- |
-| **Greenhouse** | `boards.greenhouse.io`, `job-boards.greenhouse.io`, `*.eu.greenhouse.io`, `/embed/job_app` | Supported (`apply.content.ts`, `extract.ts`, `fill.ts`) | Supported (`/confirmation`, `/thank_you`, `confirmation=true`, `#application_confirmation` + confirmation text) | Always available |
+| **Greenhouse** | `boards.greenhouse.io`, `job-boards.greenhouse.io`, `boards.eu.greenhouse.io`, `job-boards.eu.greenhouse.io`, `/embed/job_app` | Supported (`apply.content.ts`, `extract.ts`, `fill.ts`) | Supported (`/confirmation`, `/thank_you`, `confirmation=true`, `#application_confirmation` + confirmation text) | Always available |
 | **Lever** | `jobs.lever.co`, `jobs.eu.lever.co` | Supported (`apply.content.ts`, `extract.ts`, `fill.ts`) | Supported (`/thanks`, `/confirmation`, `.application-confirmation`, `[data-qa="confirmation"]` + confirmation text) | Always available |
 | **Ashby** | `jobs.ashbyhq.com` | Supported (`apply.content.ts`, `extract.ts`, `fill.ts`) | Supported (confirmation heading/text with no open form or validation errors) | Always available |
 | **Other / External Portals** | Any other HTTPS employer site | Not auto-inspected | Classifies as `ambiguous` | Supported via **Confirm submission** panel |
