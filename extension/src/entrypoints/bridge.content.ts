@@ -30,7 +30,7 @@ export default defineContentScript({
     try {
       const config = await getConfig();
       if (config?.serverUrl) {
-        pairedOrigin = new URL(config.dashboardUrl || config.serverUrl).origin.toLowerCase();
+        pairedOrigin = new URL(config.dashboardUrl ?? config.serverUrl).origin.toLowerCase();
       }
     } catch {}
 

@@ -1,5 +1,12 @@
 export type Portal = 'Foundit' | 'Naukri';
-export type Job = { title: string; company: string; url: string; key: string; account: string };
+export type Job = {
+  title: string;
+  company: string;
+  url: string;
+  key: string;
+  account: string;
+  confirmedAt?: number;
+};
 export function searchUrl(portal: Portal, title: string, place: string, page: number) {
   const slug = (s: string) =>
     s
@@ -41,7 +48,7 @@ export function scan(expected: string, enableFilter: boolean) {
     'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
   );
   const account =
-    accountNode?.dataset.userId?.trim() ?? accountNode?.textContent?.trim().toLowerCase();
+    accountNode?.dataset.userId?.trim() ?? accountNode?.textContent.trim().toLowerCase();
   if (!account || account.includes('*')) return jobs;
   const cards = document.querySelectorAll<HTMLElement>(
     foundit
@@ -69,11 +76,10 @@ export function scan(expected: string, enableFilter: boolean) {
     const slug = url.pathname.slice(prefix.length).replace(/\/$/, '');
     const id = slug.slice(slug.lastIndexOf('-') + 1);
     if (!/^[\w%+.-]+$/.test(slug) || !/^\d+$/.test(id)) continue;
-    const title = (
-      link?.textContent ??
-      card.querySelector('.jobTitle,h2,h3')?.textContent ??
-      ''
-    ).trim();
+    const anchorTitle = link?.textContent.trim();
+    const title = anchorTitle
+      ? anchorTitle
+      : (card.querySelector('.jobTitle,h2,h3')?.textContent.trim() ?? '');
     const company = card
       .querySelector(
         '.jobCardCompany,.card-header__company-link,.companyName,.comp-name,a[class*="comp-name"],a[class*="subTitle"]'
@@ -109,7 +115,7 @@ export function inspect(job: Job, mode: 'check' | 'click' | 'verify') {
       'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
     );
     const account =
-      accountNode?.dataset.userId?.trim() ?? accountNode?.textContent?.trim().toLowerCase();
+      accountNode?.dataset.userId?.trim() ?? accountNode?.textContent.trim().toLowerCase();
     if (!account || account !== job.account) return 'account changed';
   }
   if (

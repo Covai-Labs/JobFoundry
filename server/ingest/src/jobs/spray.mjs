@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { normalizeJob } from './normalize.mjs';
 import { insertIfNew } from './dedup.mjs';
 
@@ -40,14 +41,15 @@ function record(db, row, user, action, portal) {
       "UPDATE jobs SET status='applied', updated_at=? WHERE id=? AND status IN ('new','saved','tailored','queued','evaluating','score_failed','rejected_by_score')"
     ).run(row.updated_at, jobId);
   }
-  const current = scoped
-    ? lookup.get(user, jobId)
-    : db.prepare('SELECT status FROM jobs WHERE id=?').get(jobId);
-  return {
-    known: Boolean(linked),
-    id: jobId,
-    recorded: ['applied', 'interview', 'offer'].includes(current.status),
-  };
+  // Record the fact even if someone archived the job during delivery.
+  // A replay must never replace an existing CV, answers or follow-up notes.
+  db.prepare(
+    `INSERT INTO application_submissions
+    (id,user_id,job_id,confirmed_at,cv_label,source,created_at,updated_at)
+    VALUES (?,?,?,?,'Portal default résumé','extension',?,?)
+    ON CONFLICT(user_id,job_id) DO NOTHING`
+  ).run(randomUUID(), user, jobId, row.confirmedAt, row.created_at, row.updated_at);
+  return { known: Boolean(linked), id: jobId, recorded: true };
 }
 
 export function registerSpray(app, db, authenticate, checkRateLimit) {
@@ -73,6 +75,12 @@ export function registerSpray(app, db, authenticate, checkRateLimit) {
         company: job.company,
         source: 'Spray-n-Pray',
       });
+      row.confirmedAt =
+        Number.isSafeInteger(job.confirmedAt) &&
+        job.confirmedAt > 0 &&
+        job.confirmedAt <= row.created_at
+          ? job.confirmedAt
+          : row.created_at;
       return db.transaction(() => record(db, row, request.user.id, action, portal)).immediate();
     }
   );

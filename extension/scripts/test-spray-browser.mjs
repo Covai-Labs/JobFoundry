@@ -30,7 +30,7 @@ try {
       }
       return route.fulfill({ json: { known: false, recorded: true } });
     }
-    if (url.origin === dashboardUrl) return fixture('<h1>Dashboard</h1>');
+    if (url.origin === dashboardUrl) return fixture(`<h1>Dashboard</h1>`);
     if (url.hostname === 'www.foundit.in') {
       if (url.pathname.startsWith('/search/'))
         return fixture(`<header><span data-user-id="alice"></span></header><input type="checkbox" aria-label="Quick Apply filter">
@@ -43,7 +43,7 @@ try {
     if (url.hostname === 'www.naukri.com') {
       if (!url.pathname.startsWith('/job-listings-'))
         return fixture(
-          '<header><span data-user-id="alice"></span></header><article class="jobTuple"><a href="/job-listings-test-456">Test Analyst</a><a class="comp-name">Second</a>Quick Apply</article>'
+          `<header><span data-user-id="alice"></span></header><article class="jobTuple"><a href="/job-listings-test-456">Test Analyst</a><a class="comp-name">Second</a>Quick Apply</article>`
         );
       return fixture(
         `<header><span data-user-id="alice"></span></header><div class="jd-header"><button id="apply-button" onclick="recordClick('naukri');this.textContent='Applied'">Quick Apply</button></div>`

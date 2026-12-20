@@ -54,12 +54,16 @@ channel.onmessage = ({ data }) => {
   if (data === 'pause' && !pause.hidden) pause.click();
   controls();
 };
-async function checkpoint() {
-  while (paused && !stopped) await wait();
-  if (stopped) throw new Error('Stopped.');
-  const current = await getConfig();
+function verifyConnection(current: Awaited<ReturnType<typeof getConfig>>) {
   if (current.apiKey !== token || current.serverUrl !== server)
     throw new Error('Connection changed. Reopen Spray-n-Pray.');
+  if (stopped) throw new Error('Stopped.');
+}
+async function checkpoint() {
+  do {
+    while (paused && !stopped) await wait();
+    verifyConnection(await getConfig());
+  } while (paused);
 }
 async function tracker(job: Job, action: 'check' | 'confirmed') {
   try {
@@ -67,7 +71,13 @@ async function tracker(job: Job, action: 'check' | 'confirmed') {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        job: { title: job.title, company: job.company, url: job.url, key: job.key },
+        job: {
+          title: job.title,
+          company: job.company,
+          confirmedAt: job.confirmedAt,
+          url: job.url,
+          key: job.key,
+        },
         action,
       }),
       signal: AbortSignal.timeout(10000),
@@ -85,15 +95,13 @@ async function tracker(job: Job, action: 'check' | 'confirmed') {
   }
 }
 // A portal click and a Tracker write have separate lifetimes. Never replay the click.
-async function deliver(job: Job) {
-  const key = namespace + job.key;
-  try {
-    await tracker(job, 'confirmed');
-    localStorage.setItem(key, 'confirmed');
-    return true;
-  } catch {
-    return false;
-  }
+function deliver(job: Job) {
+  return tracker(job, 'confirmed')
+    .then(() => {
+      localStorage.setItem(namespace + job.key, 'confirmed');
+      return true;
+    })
+    .catch(() => false);
 }
 async function retryPending() {
   let pending = 0;
@@ -297,7 +305,7 @@ dialog.onclose = () => {
       status.textContent = confirmed + ' confirmed · ' + attempts + ' attempts · ' + job.company;
       controls();
       const key = namespace + job.key;
-      if (localStorage.getItem(key) || (await tracker(job, 'check'))) {
+      if (localStorage.getItem(key) !== null || (await tracker(job, 'check'))) {
         note.textContent = 'Skipped duplicate';
         continue;
       }
@@ -341,9 +349,16 @@ dialog.onclose = () => {
         }
         if (verdict !== 'confirmed') continue;
         confirmed++;
+        job.confirmedAt = Date.now();
         localStorage.setItem(
           key,
-          JSON.stringify({ key: job.key, url: job.url, title: job.title, company: job.company })
+          JSON.stringify({
+            key: job.key,
+            url: job.url,
+            title: job.title,
+            company: job.company,
+            confirmedAt: job.confirmedAt,
+          })
         );
         note.textContent = 'Applied · Tracker sync pending';
         if (await deliver(job)) note.textContent = 'Applied';
@@ -364,7 +379,8 @@ async function init() {
   server = config.serverUrl;
   token = config.apiKey;
   namespace = 'spray:' + (await answerNamespace(server, token));
-  element('#account').textContent = 'Tracker · ' + (config.userEmail ?? server);
+  const email = config.userEmail?.trim();
+  element('#account').textContent = 'Tracker · ' + (email ? email : server);
   const pending = await retryPending();
   fields.disabled = false;
   status.textContent = pending

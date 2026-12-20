@@ -22,9 +22,9 @@ import {
 interface HeaderProps {
   loading: boolean;
   onRefresh: () => void;
-  setIsAddJobOpen: (open: boolean) => void;
-  setIsPaletteOpen: (open: boolean) => void;
-  setIsSupportOpen: (open: boolean) => void;
+  setIsAddJobOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setIsPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setIsSupportOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 export function DashboardHeader({
   loading,
@@ -140,7 +140,9 @@ export function DashboardHeader({
       <div className="nav-actions">
         <button
           type="button"
-          onClick={() => setIsPaletteOpen(true)}
+          onClick={() => {
+            setIsPaletteOpen(true);
+          }}
           className="cmd-k-btn"
           title={`Open Command Palette (${getModKey().label} + K)`}
           aria-label="Command Palette"
@@ -152,7 +154,9 @@ export function DashboardHeader({
 
         <button
           type="button"
-          onClick={() => setIsAddJobOpen(true)}
+          onClick={() => {
+            setIsAddJobOpen(true);
+          }}
           className="btn btn-primary btn-sm add-job-btn"
           aria-label="Add job"
           title="Add job manually"
