@@ -123,9 +123,15 @@ or delete.
 
 ### 5. Human-in-the-loop
 
-JobFoundry prepares and prioritizes; the human reviews and clicks. It never
-auto-submits applications. Scoring thresholds and recommendations are
-advisory — the candidate decides what to pursue.
+By default JobFoundry prepares and prioritizes jobs. The candidate reviews
+and submits each application. Scoring and tailoring cannot start submissions.
+
+The opt-in Spray-n-Pray experiment in Settings → Labs has a separate extension
+page. The dashboard can only open it. The candidate reviews a selection and
+accepts the risk for each batch. Only this page can run the Quick Apply loop.
+It uses the signed-in portal profile, bypasses scoring and tailoring, and writes
+confirmed applications to the Tracker. Closing the workspace ends the loop.
+An in-flight submission cannot be recalled.
 
 ## Extension internals
 

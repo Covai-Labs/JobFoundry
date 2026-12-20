@@ -76,6 +76,7 @@ export interface DiscoverNowResult {
 /* eslint-disable no-unused-vars, @typescript-eslint/no-unused-vars */
 interface JobFoundryProtocol {
   'popup:discoverNow': () => DiscoverNowResult;
+  'labs:openSpray': () => boolean;
   'popup:scanNow': () => ScanNowResult;
   'popup:searchBoardsNow': () => SearchBoardsResult;
   'popup:captureActiveTab': (payload?: CaptureActiveTabPayload) => CaptureActiveTabResult;

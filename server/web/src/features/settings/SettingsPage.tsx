@@ -13,6 +13,8 @@ import {
 import { useTheme, ACCENT_THEMES, ColorMode, AccentTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { Labs } from '../labs/Spray';
+import { FlaskConical } from 'lucide-react';
 import { ScraperSettingsTab } from './ScraperSettingsTab';
 import { RoleSuggestionModal } from './RoleSuggestionModal';
 import { ResumeManager } from '../resume/ResumeManager';
@@ -74,6 +76,7 @@ interface SettingsPageProps {
 
 type SettingsTab =
   | 'profile'
+  | 'labs'
   | 'general'
   | 'gateway'
   | 'connections'
@@ -87,6 +90,7 @@ type SettingsTab =
 
 const VALID_TABS: SettingsTab[] = [
   'profile',
+  'labs',
   'general',
   'gateway',
   'connections',
@@ -2133,6 +2137,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
             <div className="settings-nav-group-title">System &amp; UI</div>
             <button
               type="button"
+              onClick={() => handleTabChange('labs')}
+              className={`settings-nav-item ${activeTab === 'labs' ? 'active' : ''}`}
+              title="Labs"
+            >
+              <FlaskConical size={16} />
+              <span className="settings-nav-label">Labs</span>
+            </button>
+            <button
+              type="button"
               onClick={() => handleTabChange('general')}
               className={`settings-nav-item ${activeTab === 'general' ? 'active' : ''}`}
               title="Appearance & UI"
@@ -2219,6 +2232,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                 </div>
               )}
 
+              {activeTab === 'labs' && <Labs />}
               {/* TAB 1: APPEARANCE & INTERFACE */}
               {activeTab === 'general' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>

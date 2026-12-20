@@ -1,3 +1,4 @@
+import { registerSpray } from './jobs/spray.mjs';
 import Fastify from 'fastify';
 import { Agent, setGlobalDispatcher } from 'undici';
 import {
@@ -2295,6 +2296,7 @@ export function buildApp({
     }
   });
 
+  registerSpray(app, db, authenticate);
   // POST /api/v1/jobs/ingest
   app.post('/api/v1/jobs/ingest', async (request, reply) => {
     if (!authenticate(request, reply)) return;

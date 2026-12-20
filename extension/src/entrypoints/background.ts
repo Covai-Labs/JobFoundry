@@ -1417,7 +1417,24 @@ export default defineBackground(() => {
   onMessage('popup:searchBoardsNow', async () => executeSearchBoardsNow('manual'));
   onMessage('popup:captureActiveTab', async ({ data }) => executeCaptureActiveTab(data?.tabId));
 
-  onMessage('content:jobsDiscovered', async ({ data }) => {
+  // Dashboard messages can only open the workspace. Consent lives in the extension.
+  onMessage('labs:openSpray', async () => {
+    const url = api.runtime.getURL('spray.html');
+    const existing = (await api.tabs.query({})).find((tab: { url?: string }) => tab.url === url);
+    if (existing) {
+      await api.tabs.update(existing.id, { active: true });
+      await api.windows.update(existing.windowId, { focused: true });
+    } else await api.tabs.create({ url });
+    return true;
+  });
+  onMessage('content:jobsDiscovered', async ({ data, sender }) => {
+    if (
+      sender?.tab?.id != null &&
+      sender.tab.url?.startsWith('https://www.naukri.com/') &&
+      (await api.storage.session?.get('sprayWorker'))?.sprayWorker === sender.tab.id
+    )
+      return { ok: true, ingested: 0 };
+
     try {
       return await processDiscoveredJobs({ rawJobs: data.jobs });
     } catch (err: any) {

@@ -491,3 +491,65 @@ test('GET /api/v1/jobs supports limit, offset, and returns total count', async (
 
   await app.close();
 });
+
+test('Spray checks are read-only, confirmations are idempotent and never overwrite a tracked job', async (t) => {
+  const { app, db } = makeApp();
+  t.after(() => app.close());
+  const job = { title: 'Analyst', company: 'Acme', url: 'https://www.foundit.in/job/analyst-123' };
+  const call = (action, url = job.url) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/spray/tracker',
+      headers: { authorization: 'Bearer testkey' },
+      payload: { action, job: { ...job, url } },
+    });
+  assert.equal((await call('confirmed', 'https://example.org/job/123')).statusCode, 400);
+  assert.equal((await call('check')).json().known, false);
+  assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n, 0);
+  assert.equal((await call('confirmed')).statusCode, 200);
+  assert.equal(db.prepare('SELECT status FROM jobs').get().status, 'applied');
+  db.prepare("UPDATE jobs SET status='offer'").run();
+  assert.equal((await call('confirmed', 'https://www.foundit.in/job/123')).json().known, true);
+  assert.deepEqual(
+    db
+      .prepare('SELECT status FROM jobs')
+      .all()
+      .map((r) => r.status),
+    ['offer']
+  );
+});
+
+test('Spray isolates portal history per user and does not queue a fetch', async (t) => {
+  const db = openDb({ path: ':memory:' });
+  const app = buildApp({ db, jwtSecret: 'test-secret' });
+  t.after(() => app.close());
+  async function register(email) {
+    const result = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email, password: 'password123' },
+    });
+    return result.json().user.apiKey;
+  }
+  const first = await register('first@testing.example');
+  const second = await register('second@testing.example');
+  const job = {
+    title: 'Engineer',
+    company: 'Acme',
+    url: 'https://www.naukri.com/job-listings-test-123',
+  };
+  const call = (key, action) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/spray/tracker',
+      headers: { authorization: 'Bearer ' + key },
+      payload: { action, job },
+    });
+  assert.equal((await call('invalid', 'confirmed')).statusCode, 401);
+  assert.equal((await call(first, 'confirmed')).statusCode, 200);
+  assert.equal((await call(first, 'check')).json().known, true);
+  assert.equal((await call(second, 'check')).json().known, false);
+  assert.equal((await call(second, 'confirmed')).statusCode, 200);
+  assert.equal(db.prepare("SELECT count(*) n FROM user_jobs WHERE status='applied'").get().n, 2);
+  assert.equal(db.prepare('SELECT count(*) n FROM relay_tasks').get().n, 0);
+});

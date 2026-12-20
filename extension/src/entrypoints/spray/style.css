@@ -1,0 +1,105 @@
+body {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  font-size: 15px;
+  line-height: 1.55;
+}
+main {
+  width: min(880px, 94%);
+  margin: 4vh auto;
+}
+header,
+.bar,
+fieldset > div,
+li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+header {
+  font-weight: 600;
+  margin-bottom: 2rem;
+}
+h1 {
+  font-size: 2rem;
+}
+p {
+  margin: 0.75rem 0 1.25rem;
+  color: var(--fg);
+}
+fieldset,
+dialog,
+section {
+  padding: 1.4rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+}
+fieldset {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 1rem;
+  align-items: end;
+}
+input:not([type='checkbox']),
+button {
+  display: block;
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--muted);
+  font: inherit;
+}
+button {
+  width: auto;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover,
+button:focus-visible {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+[hidden] {
+  display: none;
+}
+#exclude {
+  grid-column: span 2;
+}
+.bar {
+  justify-content: space-between;
+}
+#status {
+  flex: 1;
+}
+li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+a {
+  color: inherit;
+  flex: 1;
+}
+dialog {
+  margin: auto;
+  width: min(94%, 540px);
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+@media (max-width: 670px) {
+  fieldset {
+    grid-template-columns: 1fr;
+  }
+  #exclude {
+    grid-column: auto;
+  }
+}

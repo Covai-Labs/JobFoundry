@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { SprayNav } from '../../labs/Spray';
 import { SettingsPage } from '../SettingsPage';
 import { ThemeProvider } from '../../../context/ThemeContext';
 import { ToastProvider } from '../../../context/ToastContext';
@@ -132,12 +133,26 @@ describe('SettingsPage', () => {
       <AuthProvider>
         <ThemeProvider>
           <ToastProvider>
+            <SprayNav />
             <SettingsPage settings={mockSettings} onSaveSettings={onSaveSettings} />
           </ToastProvider>
         </ThemeProvider>
       </AuthProvider>
     );
   };
+
+  it('keeps Spray-n-Pray out of navigation until the Labs shortcut is enabled', async () => {
+    renderComponent();
+    const nav = () => screen.queryByRole('button', { name: 'Spray-n-Pray' });
+    expect(nav()).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Labs' }));
+    const toggle = await screen.findByLabelText(/Show Spray-n-Pray/);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(nav()).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(nav()).toBeNull();
+  });
 
   it('renders settings navigation and tabs', async () => {
     renderComponent();

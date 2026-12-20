@@ -71,6 +71,11 @@ export default defineContentScript({
     const handleMessage = async (data: any) => {
       if (!data || typeof data !== 'object') return;
 
+      if (data.type === 'JF_OPEN_SPRAY' && isPaired) {
+        const ok = await sendMessage('labs:openSpray', undefined).catch(() => false);
+        window.postMessage({ type: 'JF_SPRAY_OPENED', ok }, targetOrigin);
+        return;
+      }
       if (data.type === 'JOBFOUNDRY_DISCOVER_REQUEST') {
         await forwardCommand('popup:discoverNow', 'JOBFOUNDRY_DISCOVER_RESPONSE');
       } else if (data.type === 'JOBFOUNDRY_SEARCH_BOARDS_REQUEST') {

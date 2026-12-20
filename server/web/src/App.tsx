@@ -1,3 +1,4 @@
+import { SprayNav } from './features/labs/Spray';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   BrowserRouter,
@@ -312,6 +313,7 @@ const DashboardLayout: React.FC<DashboardContentProps> = ({
           >
             <Kanban size={16} /> Tracker
           </NavLink>
+          <SprayNav />
         </nav>
 
         <div className="nav-actions">

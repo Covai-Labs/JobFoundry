@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Spray-n-Pray · JobFoundry Labs</title>
+    <link rel="stylesheet" href="../popup/popup.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icons/logo.webp" width="32" height="32" alt="" /> JobFoundry / Labs
+      </header>
+      <h1>Spray-n-Pray</h1>
+      <p>
+        I hate spray and pray. It’s rough on both sides of the hiring process, and the site could
+        block your account. If you still want to try it, preview the jobs first.
+      </p>
+      <p id="account"></p>
+      <form>
+        <fieldset disabled>
+          <label
+            >Job title contains<input
+              name="role"
+              required
+              maxlength="100"
+              placeholder="Product Manager"
+          /></label>
+          <label
+            >Location search<input name="place" placeholder="Any location" maxlength="80"
+          /></label>
+          <label
+            >Attempt limit<input name="limit" type="number" min="1" max="100" value="10" required
+          /></label>
+          <label id="exclude"
+            >Skip companies containing<input name="exclude" placeholder="Comma-separated names"
+          /></label>
+          <div>
+            <label><input name="portal" type="checkbox" value="Foundit" checked /> Foundit</label>
+            <label><input name="portal" type="checkbox" value="Naukri" /> Naukri</label>
+          </div>
+          <button>Preview matches</button>
+        </fieldset>
+      </form>
+      <p>
+        Check the default résumé on each site first. There’s no scoring or tailoring here. Keep this
+        tab open and leave the search tab alone. We’ll check up to five pages per portal and skip
+        jobs already in your Tracker.
+      </p>
+      <section>
+        <div class="bar">
+          <strong role="status" id="status">Connecting…</strong>
+          <button id="review" hidden>Review &amp; start</button>
+          <button id="pause" hidden>Pause</button><button id="stop" hidden>Stop</button>
+        </div>
+        <ol></ol>
+      </section>
+      <dialog aria-labelledby="warning">
+        <form method="dialog">
+          <h2 id="warning">Can I be honest?</h2>
+          <p>
+            I hate spray and pray. You can spend hours sending out applications and hear nothing
+            back. Companies end up digging through piles of résumés for people who actually fit.
+          </p>
+          <p>
+            And there’s a real risk here. The job site could block your account for using
+            automation.
+          </p>
+          <p>
+            But I know what it’s like to need a job and feel like you’ve tried everything. If you
+            still want to give this a shot, who am I to tell you no?
+          </p>
+          <strong id="summary"></strong>
+          <p>
+            This sends real applications with each site’s default résumé. Stop can’t undo a click
+            that’s already gone through.
+          </p>
+          <div class="bar">
+            <button value="cancel" autofocus>Let’s skip it</button
+            ><button value="yes">I accept the risk. Start applying</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+    <script type="module" src="main.ts"></script>
+  </body>
+</html>

@@ -333,3 +333,28 @@ async function inspect() {
 scan.addEventListener('click', () => {
   void inspect();
 });
+
+// Only an active Labs workspace responds. No stored permission to start a run.
+if (typeof BroadcastChannel !== 'undefined') {
+  const spray = new BroadcastChannel('jf-spray-controls');
+  const bar = document.createElement('div');
+  bar.hidden = true;
+  document.querySelector('.popup')?.prepend(bar);
+  spray.onmessage = ({ data }) => {
+    if (typeof data !== 'object' || !data) return;
+    bar.hidden = !data.running;
+    bar.textContent = 'Spray-n-Pray · ' + data.message;
+    for (const [label, action] of [
+      [data.paused ? 'Resume' : 'Pause', 'pause'],
+      ['Stop', 'stop'],
+    ] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'footer-link';
+      button.textContent = label;
+      button.onclick = () => spray.postMessage(action);
+      bar.append(button);
+    }
+  };
+  spray.postMessage('status');
+}
