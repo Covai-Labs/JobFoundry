@@ -1,52 +1,79 @@
 import { normalizeJob } from './normalize.mjs';
 import { insertIfNew } from './dedup.mjs';
 
-// Never enqueue fetch, score or tailor work for a portal confirmation.
-export function registerSpray(app, db, authenticate) {
-  app.post('/api/v1/spray/tracker', async (request, reply) => {
-    if (!authenticate(request, reply)) return;
-    const { action, job } = request.body ?? {};
-    if (
-      !['check', 'confirmed'].includes(action) ||
-      ![job?.title, job?.company, job?.url].every(
-        (v) => typeof v === 'string' && v.trim() && v.length <= 1024
-      ) ||
-      !/^https:\/\/www\.(?:foundit\.in\/job\/|naukri\.com\/job-listings-)(?:[\w%+.-]+-)?\d+\/?$/.test(
-        job.url
+const prefixes = ['https://www.foundit.in/job/', 'https://www.naukri.com/job-listings-'];
+
+function posting(url) {
+  const prefix = prefixes.find((p) => url.startsWith(p));
+  if (!prefix) return null;
+  const slug = url.slice(prefix.length).replace(/\/$/, '');
+  const id = slug.slice(slug.lastIndexOf('-') + 1);
+  return /^[\w%+.-]+$/.test(slug) && /^\d+$/.test(id) ? { prefix, id } : null;
+}
+
+// A late confirmation may race a manual import. Preserve later funnel stages.
+function record(db, row, user, action, portal) {
+  const scoped = user !== 'legacy-admin' && user !== 'dev-user';
+  const candidates = db
+    .prepare('SELECT id,url,status FROM jobs WHERE id=? OR url=? OR url LIKE ?')
+    .all(row.id, row.url, portal.prefix + '%' + portal.id + '%')
+    .filter(
+      (r) =>
+        r.id === row.id || r.url === row.url || posting(r.url.split(/[?#]/)[0])?.id === portal.id
+    );
+  const lookup = db.prepare(
+    'SELECT status,furthest_stage FROM user_jobs WHERE user_id=? AND job_id=?'
+  );
+  const linked = candidates.find((r) => !scoped || lookup.get(user, r.id));
+  if (action === 'check') return { known: Boolean(linked) };
+  const jobId = linked?.id ?? candidates[0]?.id ?? insertIfNew(db, row).id;
+  if (scoped) {
+    db.prepare(
+      `INSERT INTO user_jobs (id,user_id,job_id,status,furthest_stage,created_at,updated_at)
+      VALUES (?,?,?,'applied','applied',?,?)
+      ON CONFLICT(user_id,job_id) DO UPDATE SET status='applied',furthest_stage='applied',updated_at=excluded.updated_at
+      WHERE user_jobs.status IN ('new','saved','tailored','queued','evaluating','score_failed','rejected_by_score')
+      AND COALESCE(user_jobs.furthest_stage,'') NOT IN ('applied','interview','offer')`
+    ).run('uj_' + user + '_' + jobId, user, jobId, row.created_at, row.updated_at);
+  } else {
+    db.prepare(
+      "UPDATE jobs SET status='applied', updated_at=? WHERE id=? AND status IN ('new','saved','tailored','queued','evaluating','score_failed','rejected_by_score')"
+    ).run(row.updated_at, jobId);
+  }
+  const current = scoped
+    ? lookup.get(user, jobId)
+    : db.prepare('SELECT status FROM jobs WHERE id=?').get(jobId);
+  return {
+    known: Boolean(linked),
+    id: jobId,
+    recorded: ['applied', 'interview', 'offer'].includes(current.status),
+  };
+}
+
+export function registerSpray(app, db, authenticate, checkRateLimit) {
+  const rateLimit = { max: 360, timeWindow: '1 minute' };
+  app.post(
+    '/api/v1/spray/tracker',
+    { config: { rateLimit }, rateLimit },
+    async (request, reply) => {
+      if (!checkRateLimit(request, reply, rateLimit.max) || !authenticate(request, reply)) return;
+      const { action, job } = request.body ?? {};
+      if (
+        !['check', 'confirmed'].includes(action) ||
+        ![job?.title, job?.company, job?.url].every(
+          (v) => typeof v === 'string' && v.trim() && v.length <= 1024
+        )
       )
-    )
-      return reply.code(400).send({ error: 'Expected a portal job and tracker action' });
-    const user = request.user.id;
-    const scoped = user !== 'legacy-admin' && user !== 'dev-user';
-    const row = normalizeJob({
-      url: job.url,
-      title: job.title,
-      company: job.company,
-      source: 'Spray-n-Pray',
-    });
-    const prefix = job.url.startsWith('https://www.foundit.in/')
-      ? 'https://www.foundit.in/job/'
-      : 'https://www.naukri.com/job-listings-';
-    const id = job.url.match(/(\d+)\/?$/)[1];
-    return db.transaction(() => {
-      // Portal slugs and tracking parameters can change without changing the posting.
-      const matches = db
-        .prepare('SELECT id,url,status FROM jobs WHERE url LIKE ?')
-        .all(prefix + '%' + id + '%')
-        .filter((r) => r.url.split(/[?#]/)[0].match(/(\d+)\/?$/)?.[1] === id);
-      const known = matches.some((r) =>
-        scoped
-          ? db.prepare('SELECT 1 FROM user_jobs WHERE user_id=? AND job_id=?').get(user, r.id)
-          : true
-      );
-      if (action === 'check' || known) return { known };
-      const jobId = matches[0]?.id ?? insertIfNew(db, { ...row, status: 'applied' }).id;
-      if (scoped) {
-        db.prepare(
-          "INSERT INTO user_jobs (id,user_id,job_id,status,furthest_stage,created_at,updated_at) VALUES (?,?,?,'applied','applied',?,?)"
-        ).run('uj_' + user + '_' + jobId, user, jobId, row.created_at, row.updated_at);
-      }
-      return { known: false, id: jobId };
-    })();
-  });
+        return reply.code(400).send({ error: 'Expected a portal job and tracker action' });
+      const portal = posting(job.url);
+      if (!portal) return reply.code(400).send({ error: 'Invalid portal URL' });
+      const row = normalizeJob({
+        url: job.url,
+        title: job.title,
+        company: job.company,
+        source: 'Spray-n-Pray',
+      });
+      return db.transaction(() => record(db, row, request.user.id, action, portal)).immediate();
+    }
+  );
 }

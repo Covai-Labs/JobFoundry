@@ -7,7 +7,9 @@ function useSpray() {
   const read = () => localStorage.getItem(key) === 'on';
   const [enabled, setEnabled] = useState(read);
   useEffect(() => {
-    const refresh = () => setEnabled(read());
+    const refresh = () => {
+      setEnabled(read());
+    };
     refresh();
     window.addEventListener('jf-labs', refresh);
     window.addEventListener('storage', refresh);
@@ -44,7 +46,9 @@ function Launch({ nav = false }: { nav?: boolean }) {
         finish(!event.data.ok);
     };
     window.addEventListener('message', listen);
-    const timer = setTimeout(() => finish(true), 3000);
+    const timer = setTimeout(() => {
+      finish(true);
+    }, 3000);
     window.postMessage({ type: 'JF_OPEN_SPRAY' }, location.origin);
     return () => {
       clearTimeout(timer);
@@ -57,7 +61,9 @@ function Launch({ nav = false }: { nav?: boolean }) {
         type="button"
         className={nav ? 'nav-tab' : 'btn btn-primary'}
         disabled={waiting}
-        onClick={() => setWaiting(true)}
+        onClick={() => {
+          setWaiting(true);
+        }}
       >
         {waiting ? 'Opening…' : nav ? 'Spray-n-Pray' : 'Open Spray-n-Pray ↗'}
       </button>
@@ -75,7 +81,13 @@ function Launch({ nav = false }: { nav?: boolean }) {
           }}
         >
           <p>Connect the latest JobFoundry extension to this dashboard, then reload this page.</p>
-          <button type="button" className="btn" onClick={() => setError(false)}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setError(false);
+            }}
+          >
             Close
           </button>
         </dialog>

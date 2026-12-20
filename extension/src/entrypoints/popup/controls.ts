@@ -352,9 +352,15 @@ if (typeof BroadcastChannel !== 'undefined') {
       button.type = 'button';
       button.className = 'footer-link';
       button.textContent = label;
-      button.onclick = () => spray.postMessage(action);
+      button.onclick = () => {
+        spray.postMessage(action);
+      };
       bar.append(button);
     }
   };
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes.sprayWorker && !changes.sprayWorker.newValue)
+      bar.hidden = true;
+  });
   spray.postMessage('status');
 }

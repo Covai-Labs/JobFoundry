@@ -1417,6 +1417,20 @@ export default defineBackground(() => {
   onMessage('popup:searchBoardsNow', async () => executeSearchBoardsNow('manual'));
   onMessage('popup:captureActiveTab', async ({ data }) => executeCaptureActiveTab(data?.tabId));
 
+  // The workspace may close without running its finally block.
+  async function releaseSpray(id: number) {
+    const { sprayWorker } = await api.storage.session.get('sprayWorker');
+    if (sprayWorker?.owner === id || sprayWorker?.tab === id)
+      await api.storage.session.remove('sprayWorker');
+  }
+  api.tabs.onRemoved?.addListener(releaseSpray);
+  api.tabs.onUpdated?.addListener(
+    (id: number, change: { status?: string }, tab: { url?: string }) => {
+      if (change.status === 'loading' && tab.url === api.runtime.getURL('spray.html'))
+        void releaseSpray(id);
+    }
+  );
+
   // Dashboard messages can only open the workspace. Consent lives in the extension.
   onMessage('labs:openSpray', async () => {
     const url = api.runtime.getURL('spray.html');
@@ -1431,7 +1445,7 @@ export default defineBackground(() => {
     if (
       sender?.tab?.id != null &&
       sender.tab.url?.startsWith('https://www.naukri.com/') &&
-      (await api.storage.session?.get('sprayWorker'))?.sprayWorker === sender.tab.id
+      (await api.storage.session?.get('sprayWorker'))?.sprayWorker?.tab === sender.tab.id
     )
       return { ok: true, ingested: 0 };
 

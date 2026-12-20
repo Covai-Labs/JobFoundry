@@ -2296,7 +2296,7 @@ export function buildApp({
     }
   });
 
-  registerSpray(app, db, authenticate);
+  registerSpray(app, db, authenticate, checkRateLimit);
   // POST /api/v1/jobs/ingest
   app.post('/api/v1/jobs/ingest', async (request, reply) => {
     if (!authenticate(request, reply)) return;

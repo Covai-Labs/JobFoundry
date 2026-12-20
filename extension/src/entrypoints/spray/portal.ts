@@ -1,5 +1,5 @@
 export type Portal = 'Foundit' | 'Naukri';
-export type Job = { title: string; company: string; url: string; key: string };
+export type Job = { title: string; company: string; url: string; key: string; account: string };
 export function searchUrl(portal: Portal, title: string, place: string, page: number) {
   const slug = (s: string) =>
     s
@@ -37,6 +37,12 @@ export function scan(expected: string, enableFilter: boolean) {
     )
       return jobs;
   }
+  const accountNode = document.querySelector<HTMLElement>(
+    'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
+  );
+  const account =
+    accountNode?.dataset.userId?.trim() ?? accountNode?.textContent?.trim().toLowerCase();
+  if (!account || account.includes('*')) return jobs;
   const cards = document.querySelectorAll<HTMLElement>(
     foundit
       ? '.job-card__card,.cardContainer'
@@ -53,31 +59,33 @@ export function scan(expected: string, enableFilter: boolean) {
     const link = card.querySelector<HTMLAnchorElement>(
       foundit ? 'a[href*="/job/"]' : 'a[href*="/job-listings-"]'
     );
-    const legacy = card.id || card.dataset.jobid || '';
+    const legacy = card.id ? card.id : (card.dataset.jobid ?? '');
     const href =
-      link?.href || (foundit && /^\d+$/.test(legacy) ? location.origin + '/job/' + legacy : '');
+      link?.href ?? (foundit && /^\d+$/.test(legacy) ? location.origin + '/job/' + legacy : '');
     if (!href) continue;
     const url = new URL(href);
-    const match = url.pathname.match(
-      foundit ? /^\/job\/(?:[\w%+.-]+-)?(\d+)\/?$/ : /^\/job-listings-(?:[\w%+.-]+-)?(\d+)\/?$/
-    );
-    if (url.origin !== location.origin || !match) continue;
+    const prefix = foundit ? '/job/' : '/job-listings-';
+    if (url.origin !== location.origin || !url.pathname.startsWith(prefix)) continue;
+    const slug = url.pathname.slice(prefix.length).replace(/\/$/, '');
+    const id = slug.slice(slug.lastIndexOf('-') + 1);
+    if (!/^[\w%+.-]+$/.test(slug) || !/^\d+$/.test(id)) continue;
     const title = (
-      link?.textContent ||
-      card.querySelector('.jobTitle,h2,h3')?.textContent ||
+      link?.textContent ??
+      card.querySelector('.jobTitle,h2,h3')?.textContent ??
       ''
     ).trim();
     const company = card
       .querySelector(
         '.jobCardCompany,.card-header__company-link,.companyName,.comp-name,a[class*="comp-name"],a[class*="subTitle"]'
       )
-      ?.textContent?.trim();
+      ?.textContent.trim();
     if (title && company)
       jobs.push({
         title,
         company,
         url: url.origin + url.pathname,
-        key: url.hostname + ':' + match[1],
+        key: url.hostname + ':' + id,
+        account,
       });
   }
   return jobs;
@@ -96,6 +104,14 @@ export function inspect(job: Job, mode: 'check' | 'click' | 'verify') {
   )
     return 'confirmed';
   if (location.pathname !== target.pathname) return 'wrong page';
+  if (mode !== 'verify') {
+    const accountNode = document.querySelector<HTMLElement>(
+      'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
+    );
+    const account =
+      accountNode?.dataset.userId?.trim() ?? accountNode?.textContent?.trim().toLowerCase();
+    if (!account || account !== job.account) return 'account changed';
+  }
   if (
     document
       .querySelector('[role="dialog"],[aria-modal="true"],.chatbot_Drawer,iframe[src*="captcha"]')
@@ -107,7 +123,7 @@ export function inspect(job: Job, mode: 'check' | 'click' | 'verify') {
       ? '#applyJobJD,.jobMainInfoCard__applySection'
       : '[class*="styles_jhc__"],[class*="job-header"],.jd-header'
   );
-  const status = section?.innerText || '';
+  const status = section?.innerText ?? '';
   if (/applied just now|successfully applied|application submitted successfully/i.test(status))
     return mode === 'verify' ? 'confirmed' : 'already applied';
   if (/\bapplied\b|application sent/i.test(status))

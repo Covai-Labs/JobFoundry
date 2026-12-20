@@ -3,22 +3,36 @@ import { getConfig } from '../../shared/config.ts';
 import { answerNamespace } from '../../shared/screening.ts';
 import { inspect, scan, searchUrl, type Job, type Portal } from './portal.ts';
 
-const form = document.querySelector('form')!;
-const fields = document.querySelector('fieldset')!;
-const list = document.querySelector('ol')!;
-const dialog = document.querySelector('dialog')!;
-const status = document.querySelector('#status')!;
-const review = document.querySelector<HTMLButtonElement>('#review')!;
-const pause = document.querySelector<HTMLButtonElement>('#pause')!;
-const stop = document.querySelector<HTMLButtonElement>('#stop')!;
+function element<T extends HTMLElement>(selector: string) {
+  const node = document.querySelector<T>(selector);
+  if (!node) throw new Error('Missing workspace element ' + selector);
+  return node;
+}
+const form = element<HTMLFormElement>('form');
+const fields = element<HTMLFieldSetElement>('fieldset');
+const list = element<HTMLOListElement>('ol');
+const dialog = element<HTMLDialogElement>('dialog');
+const status = element('#status');
+const review = element<HTMLButtonElement>('#review');
+const pause = element<HTMLButtonElement>('#pause');
+const stop = element<HTMLButtonElement>('#stop');
 const wait = () => new Promise((resolve) => setTimeout(resolve, 500));
-const jobs = new Map<string, { job: Job; box: HTMLInputElement; note: HTMLElement }>();
+interface Selection {
+  job: Job;
+  box: HTMLInputElement;
+  note: HTMLElement;
+}
+const jobs = new Map<string, Selection>();
 let stopped = false,
   paused = false;
 let server = '',
   token = '',
   namespace = '';
 let worker: number | undefined;
+function workTab() {
+  if (worker === undefined) throw new Error('Missing work tab');
+  return worker;
+}
 const channel = new BroadcastChannel('jf-spray-controls');
 function controls() {
   pause.textContent = paused ? 'Resume' : 'Pause';
@@ -36,7 +50,7 @@ stop.onclick = () => {
 };
 channel.onmessage = ({ data }) => {
   if (typeof data !== 'string' || stop.hidden) return;
-  if (data === 'stop' && !stop.hidden) stop.click();
+  if (data === 'stop') stop.click();
   if (data === 'pause' && !pause.hidden) pause.click();
   controls();
 };
@@ -48,18 +62,49 @@ async function checkpoint() {
     throw new Error('Connection changed. Reopen Spray-n-Pray.');
 }
 async function tracker(job: Job, action: 'check' | 'confirmed') {
-  const response = await fetch(server.replace(/\/+$/, '') + '/api/v1/spray/tracker', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job, action }),
-    signal: AbortSignal.timeout(10000),
-    redirect: 'error',
-  });
-  if (!response.ok)
-    throw new Error('Tracker unavailable. Check your connection and server version.');
-  const result = await response.json();
-  if (typeof result.known !== 'boolean') throw new Error('Unexpected Tracker response.');
-  return result.known;
+  try {
+    const response = await fetch(server.replace(/\/+$/, '') + '/api/v1/spray/tracker', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        job: { title: job.title, company: job.company, url: job.url, key: job.key },
+        action,
+      }),
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error('Tracker returned ' + response.status);
+    const result = await response.json();
+    if (typeof result.known !== 'boolean' || (action === 'confirmed' && result.recorded !== true))
+      throw new Error('Tracker did not acknowledge this application.');
+    return result.known;
+  } catch (error) {
+    throw new Error('Tracker unavailable. Check your connection and server version.', {
+      cause: error,
+    });
+  }
+}
+// A portal click and a Tracker write have separate lifetimes. Never replay the click.
+async function deliver(job: Job) {
+  const key = namespace + job.key;
+  try {
+    await tracker(job, 'confirmed');
+    localStorage.setItem(key, 'confirmed');
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function retryPending() {
+  let pending = 0;
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(namespace)) continue;
+    const raw = localStorage.getItem(key);
+    if (!raw?.startsWith('{')) continue;
+    const job: Job = JSON.parse(raw);
+    if (key === namespace + job.key && !(await deliver(job))) pending++;
+  }
+  return pending;
 }
 async function run(task: () => Promise<void>) {
   await navigator.locks.request('jf-spray', { ifAvailable: true }, async (lock) => {
@@ -76,7 +121,9 @@ async function run(task: () => Promise<void>) {
       await checkpoint();
       worker = (await browser.tabs.create({ url: 'about:blank', active: false })).id;
       if (worker === undefined) throw new Error('Could not open a work tab.');
-      await browser.storage.session.set({ sprayWorker: worker });
+      const owner = (await browser.tabs.getCurrent())?.id;
+      if (owner === undefined) throw new Error('Missing workspace tab');
+      await browser.storage.session.set({ sprayWorker: { owner, tab: worker } });
       await task();
     } catch (e) {
       status.textContent = e instanceof Error ? e.message : 'Stopped unexpectedly.';
@@ -84,7 +131,7 @@ async function run(task: () => Promise<void>) {
       if (worker !== undefined) {
         const tab = await browser.tabs.get(worker).catch(() => null);
         if (tab?.url && /^(about:blank$|https:\/\/www\.(foundit\.in|naukri\.com)\/)/.test(tab.url))
-          await browser.tabs.remove(worker).catch(() => {});
+          await browser.tabs.remove(worker).catch(() => undefined);
         worker = undefined;
       }
       await browser.storage.session.remove('sprayWorker');
@@ -96,11 +143,11 @@ async function run(task: () => Promise<void>) {
 }
 async function visit(url: string) {
   await checkpoint();
-  await browser.tabs.update(worker!, { url });
+  await browser.tabs.update(workTab(), { url });
   for (let i = 0; i < 40; i++) {
     await wait();
     await checkpoint();
-    const tab = await browser.tabs.get(worker!);
+    const tab = await browser.tabs.get(workTab());
     if (tab.status === 'complete' && tab.url) {
       const current = new URL(tab.url);
       const target = new URL(url);
@@ -126,7 +173,7 @@ function add(job: Job) {
   link.rel = 'noopener noreferrer';
   link.textContent = job.title + ' · ' + job.company;
   const note = document.createElement('span');
-  note.textContent = new URL(job.url).hostname.replace('www.', '');
+  note.textContent = new URL(job.url).hostname.replace('www.', '') + ' · ' + job.account;
   const row = document.createElement('li');
   row.append(box, link, note);
   list.append(row);
@@ -168,7 +215,7 @@ form.onsubmit = (event) => {
           cards =
             (
               await browser.scripting.executeScript({
-                target: { tabId: worker! },
+                target: { tabId: workTab() },
                 func: scan,
                 args: [url, n === 0],
               })
@@ -199,7 +246,9 @@ form.onsubmit = (event) => {
       limit +
       ' jobs.' +
       (empty.length
-        ? ' No verified listings on ' + empty.join(', ') + '. Check sign-in and filters.'
+        ? ' No verified listings on ' +
+          empty.join(', ') +
+          '. Check sign-in, account visibility and filters.'
         : '');
     review.hidden = !jobs.size;
   });
@@ -217,17 +266,19 @@ review.onclick = () => {
     status.textContent = 'Select at least one job.';
     return;
   }
-  document.querySelector('#summary')!.textContent =
+  element('#summary').textContent =
     'Up to ' +
     batch.length +
     ' attempts, in the order shown. Unconfirmed clicks count towards the limit.';
+  const accounts = new Set(batch.map(({ job }) => new URL(job.url).hostname + ' · ' + job.account));
+  element('#summary').append(' Accounts: ' + [...accounts].join(', '));
   dialog.returnValue = 'cancel';
   dialog.showModal();
 };
 async function probe(job: Job, mode: 'check' | 'click' | 'verify') {
   return (
     await browser.scripting.executeScript({
-      target: { tabId: worker! },
+      target: { tabId: workTab() },
       func: inspect,
       args: [job, mode],
     })
@@ -261,8 +312,10 @@ dialog.onclose = () => {
         await checkpoint();
         state = await probe(job, 'check');
       }
+      if (state === 'account changed')
+        throw new Error('Portal account changed or could not be verified. Preview again.');
       if (state !== 'ready') {
-        note.textContent = state === 'waiting' ? 'No verified button' : state || 'Skipped';
+        note.textContent = state === 'waiting' ? 'No verified button' : (state ?? 'Skipped');
         continue;
       }
       await checkpoint();
@@ -276,6 +329,7 @@ dialog.onclose = () => {
         localStorage.removeItem(key);
         note.textContent = result;
         attempts--;
+        if (result === 'account changed') throw new Error('Portal account changed. Preview again.');
         continue;
       }
       for (let i = 0; i < 24; i++) {
@@ -287,10 +341,13 @@ dialog.onclose = () => {
         }
         if (verdict !== 'confirmed') continue;
         confirmed++;
-        localStorage.setItem(key, 'confirmed');
+        localStorage.setItem(
+          key,
+          JSON.stringify({ key: job.key, url: job.url, title: job.title, company: job.company })
+        );
         note.textContent = 'Applied · Tracker sync pending';
-        await tracker(job, 'confirmed');
-        note.textContent = 'Applied';
+        if (await deliver(job)) note.textContent = 'Applied';
+        else note.textContent = 'Applied · reopen to retry Tracker sync';
         break;
       }
     }
@@ -307,9 +364,12 @@ async function init() {
   server = config.serverUrl;
   token = config.apiKey;
   namespace = 'spray:' + (await answerNamespace(server, token));
-  document.querySelector('#account')!.textContent = 'Tracker · ' + (config.userEmail || server);
+  element('#account').textContent = 'Tracker · ' + (config.userEmail ?? server);
+  const pending = await retryPending();
   fields.disabled = false;
-  status.textContent = 'Preview first. Nothing is sent until you accept.';
+  status.textContent = pending
+    ? pending + ' pending Tracker writes. Reopen to retry.'
+    : 'Preview first. No applications until you accept.';
 }
 void init().catch(() => {
   status.textContent = 'Could not read the extension connection.';
