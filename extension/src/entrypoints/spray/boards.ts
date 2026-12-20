@@ -6,6 +6,12 @@ export const boards = {
   IIMJobs: 'www.iimjobs.com',
   Hirist: 'www.hirist.tech',
 };
+const boardHosts = new Map<keyof typeof boards, string>([
+  ['LinkedIn', boards.LinkedIn],
+  ['Indeed', boards.Indeed],
+  ['IIMJobs', boards.IIMJobs],
+  ['Hirist', boards.Hirist],
+]);
 export function boardSearch(
   portal: keyof typeof boards,
   title: string,
@@ -13,7 +19,7 @@ export function boardSearch(
   page: number,
   slug: string
 ) {
-  const base = 'https://' + boards[portal];
+  const base = 'https://' + (boardHosts.get(portal) ?? '');
   if (portal === 'LinkedIn')
     return (
       base +
@@ -23,11 +29,13 @@ export function boardSearch(
         location: place,
         f_AL: 'true',
         start: String((page - 1) * 25),
-      })
+      }).toString()
     );
   if (portal === 'Indeed')
     return (
-      base + '/jobs?' + new URLSearchParams({ q: title, l: place, start: String((page - 1) * 10) })
+      base +
+      '/jobs?' +
+      new URLSearchParams({ q: title, l: place, start: String((page - 1) * 10) }).toString()
     );
   return base + '/k/' + slug + '-jobs?page=' + page;
 }
@@ -221,8 +229,7 @@ export function inspectBoard(job: Job, mode: 'check' | 'click' | 'verify' | 'sub
     }
     if (
       indeed &&
-      next &&
-      next.matches('[data-testid="continue-button"],button[id^="hp-continue-button"]')
+      next?.matches('[data-testid="continue-button"],button[id^="hp-continue-button"]')
     ) {
       if (mode === 'continue') {
         next.click();
@@ -254,8 +261,8 @@ export function inspectBoard(job: Job, mode: 'check' | 'click' | 'verify' | 'sub
       !b.closest('aside,.job-card-container,.joblist-card-v2') &&
       labels.test(b.innerText.trim())
   );
+  if (candidates.length !== 1) return 'waiting';
   const button = candidates[0];
-  if (!button || candidates.length !== 1) return 'waiting';
   const anchor = button.closest('a');
   if (
     anchor &&

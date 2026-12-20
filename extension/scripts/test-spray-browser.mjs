@@ -50,17 +50,17 @@ try {
         `<header><span data-user-id="alice"></span></header><div class="jd-header"><button id="apply-button" onclick="recordClick('naukri');this.textContent='Applied'">Quick Apply</button></div>`
       );
     }
-    const header = '<header><span data-user-id="alice"></span></header>';
+    const headerHtml = '<header><span data-user-id="alice"></span></header>';
     if (url.hostname === 'www.linkedin.com') {
       if (url.pathname.startsWith('/jobs/search'))
         return fixture(
-          header +
+          headerHtml +
             `
        <li><a href="/jobs/view/101/">Analyst</a><span class="artdeco-entity-lockup__subtitle">Alpha</span>Easy Apply</li>
        <li><a href="/jobs/view/102/">Analyst</a><span class="artdeco-entity-lockup__subtitle">External</span>Apply</li>`
         );
       return fixture(
-        header +
+        headerHtml +
           `<div class="jobs-unified-top-card"><button class="jobs-apply-button" onclick="document.querySelector('dialog').showModal()">Easy Apply</button></div>
        <dialog class="jobs-easy-apply-modal"><button onclick="recordClick('linkedin');this.parentElement.close();document.querySelector('output').textContent='Application sent'">Submit application</button></dialog><output class="artdeco-toast-item__message"></output>`
       );
@@ -68,22 +68,22 @@ try {
     if (url.hostname === 'in.indeed.com') {
       if (url.pathname === '/jobs')
         return fixture(
-          header +
+          headerHtml +
             `<li data-jk="abc1234567"><a class="jcs-JobTitle" href="/viewjob?jk=abc1234567">Analyst</a><span data-testid="company-name">Beta</span>Easily apply</li>`
         );
       return fixture(
-        header +
+        headerHtml +
           `<div data-testid="job-header-actions"><a data-testid="viewjob-indeed-apply" href="https://smartapply.indeed.com/start?jk=abc1234567">Apply now</a></div>`
       );
     }
     if (url.hostname === 'smartapply.indeed.com') {
       if (url.pathname === '/start')
         return fixture(
-          header +
+          headerHtml +
             `<main><button data-testid="continue-button" onclick="location.assign('/review?jk=abc1234567')">Continue</button></main>`
         );
       return fixture(
-        header +
+        headerHtml +
           `<main><button onclick="recordClick('indeed');document.querySelector('output').textContent='Application submitted'">Submit application</button><output data-testid="application-confirmation"></output></main>`
       );
     }
@@ -91,12 +91,12 @@ try {
       const board = url.hostname === 'www.iimjobs.com' ? 'iimjobs' : 'hirist';
       if (url.pathname.startsWith('/k/'))
         return fixture(
-          header +
+          headerHtml +
             `<div class="joblist-card-v2"><a href="/j/analyst-301.html">Analyst</a><span class="company-name">Gamma</span></div>`
         );
-      if (url.pathname === '/j/applied') return fixture(header);
+      if (url.pathname === '/j/applied') return fixture(headerHtml);
       return fixture(
-        header +
+        headerHtml +
           `<div class="jd-header"><button onclick="recordClick('${board}');location.assign('/j/applied?jobId=301')">Apply</button></div>`
       );
     }

@@ -38,7 +38,7 @@ function record(db, row, user, action, portal) {
       (r) =>
         r.id === row.id ||
         r.url === row.url ||
-        posting(r.url.startsWith(indeedPrefix) ? r.url.split('&')[0] : r.url.split(/[?#]/)[0])
+        posting(r.url.startsWith(indeedPrefix) ? r.url.split(/[&#]/)[0] : r.url.split(/[?#]/)[0])
           ?.id === portal.id
     );
   const lookup = db.prepare(
