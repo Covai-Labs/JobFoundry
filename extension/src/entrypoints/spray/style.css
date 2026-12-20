@@ -103,3 +103,14 @@ dialog::backdrop {
     grid-column: auto;
   }
 }
+
+fieldset > div {
+  grid-column: 1/-1;
+}
+fieldset > div label {
+  white-space: nowrap;
+}
+fieldset > button {
+  grid-column: 1/-1;
+  justify-self: start;
+}

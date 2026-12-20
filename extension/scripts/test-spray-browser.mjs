@@ -20,6 +20,7 @@ try {
   await context.exposeFunction('recordClick', (id) => clicks.push(id));
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
+    if (route.request().isNavigationRequest()) console.log(url.href);
     if (url.protocol === 'chrome-extension:') return route.continue();
     const fixture = (body) => route.fulfill({ contentType: 'text/html', body });
     if (url.origin === serverUrl && url.pathname === '/api/v1/spray/tracker') {
@@ -49,6 +50,48 @@ try {
         `<header><span data-user-id="alice"></span></header><div class="jd-header"><button id="apply-button" onclick="recordClick('naukri');this.textContent='Applied'">Quick Apply</button></div>`
       );
     }
+    if (url.hostname === 'www.linkedin.com') {
+      if (url.pathname.startsWith('/jobs/search'))
+        return fixture(
+          `<header><span data-user-id="alice"></span></header>
+       <li><a href="/jobs/view/101/">Analyst</a><span class="artdeco-entity-lockup__subtitle">Alpha</span>Easy Apply</li>
+       <li><a href="/jobs/view/102/">Analyst</a><span class="artdeco-entity-lockup__subtitle">External</span>Apply</li>`
+        );
+      return fixture(
+        `<header><span data-user-id="alice"></span></header><div class="jobs-unified-top-card"><button class="jobs-apply-button" onclick="document.querySelector('dialog').showModal()">Easy Apply</button></div>
+       <dialog class="jobs-easy-apply-modal"><button onclick="recordClick('linkedin');this.parentElement.close();document.querySelector('output').textContent='Application sent'">Submit application</button></dialog><output class="artdeco-toast-item__message"></output>`
+      );
+    }
+    if (url.hostname === 'in.indeed.com') {
+      if (url.pathname === '/jobs')
+        return fixture(
+          `<header><span data-user-id="alice"></span></header><li data-jk="abc1234567"><a class="jcs-JobTitle" href="/viewjob?jk=abc1234567">Analyst</a><span data-testid="company-name">Beta</span>Easily apply</li>`
+        );
+      return fixture(
+        `<header><span data-user-id="alice"></span></header><div data-testid="job-header-actions"><a data-testid="viewjob-indeed-apply" href="https://smartapply.indeed.com/start?jk=abc1234567">Apply now</a></div>`
+      );
+    }
+    if (url.hostname === 'smartapply.indeed.com') {
+      if (url.pathname === '/start')
+        return fixture(
+          `<header><span data-user-id="alice"></span></header><main><button data-testid="continue-button" onclick="location.assign('/review?jk=abc1234567')">Continue</button></main>`
+        );
+      return fixture(
+        `<header><span data-user-id="alice"></span></header><main><button onclick="recordClick('indeed');document.querySelector('output').textContent='Application submitted'">Submit application</button><output data-testid="application-confirmation"></output></main>`
+      );
+    }
+    if (['www.iimjobs.com', 'www.hirist.tech'].includes(url.hostname)) {
+      const board = url.hostname === 'www.iimjobs.com' ? 'iimjobs' : 'hirist';
+      if (url.pathname.startsWith('/k/'))
+        return fixture(
+          `<header><span data-user-id="alice"></span></header><div class="joblist-card-v2"><a href="/j/analyst-301.html">Analyst</a><span class="company-name">Gamma</span></div>`
+        );
+      if (url.pathname === '/j/applied')
+        return fixture(`<header><span data-user-id="alice"></span></header>`);
+      return fixture(
+        `<header><span data-user-id="alice"></span></header><div class="jd-header"><button onclick="recordClick('${board}');location.assign('/j/applied?jobId=301')">Apply</button></div>`
+      );
+    }
     return route.abort();
   });
   await worker.evaluate(
@@ -64,7 +107,7 @@ try {
   const opened = context.waitForEvent('page');
   await dashboard.evaluate(() => window.postMessage({ type: 'JF_OPEN_SPRAY' }, location.origin));
   const page = await opened;
-  page.setDefaultTimeout(16000);
+  page.setDefaultTimeout(30000);
   page.on('pageerror', (err) => console.error(err));
   await page.locator('[name=role]').fill('Analyst');
   await page.getByLabel('Naukri').check();
@@ -101,6 +144,30 @@ try {
   await page.locator('fieldset:enabled').waitFor();
   assert.deepEqual(clicks, ['foundit', 'naukri']);
   assert.deepEqual(confirmed, ['www.naukri.com:456', 'www.foundit.in:123']);
+  await page.locator('[name=role]').fill('Analyst');
+  await page.getByLabel('Foundit').uncheck();
+  await page.getByLabel('Naukri').uncheck();
+  for (const name of ['LinkedIn', 'Indeed India', 'IIMJobs', 'Hirist'])
+    await page.getByLabel(name).check();
+  await page.getByText('Preview matches').click();
+  await page.locator('#review').click();
+  assert.equal(await page.locator('li').count(), 4);
+  await page.getByText('I accept the risk. Start applying').click();
+  await page
+    .getByText(/Finished. 4 confirmed/)
+    .waitFor()
+    .catch(async (e) => {
+      console.log(await page.locator('section').innerText(), clicks);
+      throw e;
+    });
+  assert.deepEqual(clicks.slice(2), ['linkedin', 'indeed', 'iimjobs', 'hirist']);
+  assert.deepEqual(confirmed.slice(2), [
+    'www.linkedin.com:101',
+    'in.indeed.com:abc1234567',
+    'www.iimjobs.com:301',
+    'www.hirist.tech:301',
+  ]);
+  await page.reload();
   switched = true;
   await page.evaluate(() => localStorage.clear());
   await page.locator('[name=role]').fill('Analyst');
@@ -108,7 +175,7 @@ try {
   await page.locator('#review').click();
   await page.getByText('I accept the risk. Start applying').click();
   await page.getByText(/Portal account changed/).waitFor();
-  assert.deepEqual(clicks, ['foundit', 'naukri']);
+  assert.equal(clicks.length, 6);
   await page.getByText('Preview matches').click();
   await page.waitForFunction(async () =>
     Boolean((await globalThis.chrome.storage.session.get('sprayWorker')).sprayWorker)
@@ -130,7 +197,7 @@ try {
     undefined
   );
   console.log(
-    'Passed: dashboard launch, preview, cancellation, both portal submissions and confirmations.'
+    'Passed: dashboard launch, preview, cancellation, six portal submissions and confirmations.'
   );
 } finally {
   await context.close();

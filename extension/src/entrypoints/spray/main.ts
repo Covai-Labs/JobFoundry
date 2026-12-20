@@ -1,3 +1,4 @@
+import { boards, scanBoard, inspectBoard } from './boards.ts';
 import { browser } from 'wxt/browser';
 import { getConfig } from '../../shared/config.ts';
 import { answerNamespace } from '../../shared/screening.ts';
@@ -147,7 +148,16 @@ async function run(task: () => Promise<void>) {
     } finally {
       if (worker !== undefined) {
         const tab = await browser.tabs.get(worker).catch(() => null);
-        if (tab?.url && /^(about:blank$|https:\/\/www\.(foundit\.in|naukri\.com)\/)/.test(tab.url))
+        if (
+          tab?.url &&
+          (tab.url === 'about:blank' ||
+            [
+              'www.foundit.in',
+              'www.naukri.com',
+              'smartapply.indeed.com',
+              ...Object.values(boards),
+            ].includes(new URL(tab.url).hostname))
+        )
           await browser.tabs.remove(worker).catch(() => undefined);
         worker = undefined;
       }
@@ -229,14 +239,22 @@ form.onsubmit = (event) => {
         let cards: Job[] = [];
         for (let n = 0; n < 10 && !cards.length; n++) {
           await checkpoint();
-          cards =
-            (
-              await browser.scripting.executeScript({
-                target: { tabId: workTab() },
-                func: scan,
-                args: [url, n === 0],
-              })
-            )[0]?.result ?? [];
+          const target = { tabId: workTab() };
+          if (portal in boards) {
+            cards =
+              (
+                await browser.scripting.executeScript({
+                  target,
+                  func: scanBoard,
+                  args: [url, place],
+                })
+              )[0]?.result ?? [];
+          } else {
+            cards =
+              (
+                await browser.scripting.executeScript({ target, func: scan, args: [url, n === 0] })
+              )[0]?.result ?? [];
+          }
           if (!cards.length) await wait();
         }
         const fresh = cards.filter((job) => !seen.has(job.key));
@@ -292,7 +310,18 @@ review.onclick = () => {
   dialog.returnValue = 'cancel';
   dialog.showModal();
 };
-async function probe(job: Job, mode: 'check' | 'click' | 'verify') {
+async function probe(job: Job, mode: 'check' | 'click' | 'verify' | 'submit' | 'continue') {
+  if (Object.values(boards).includes(new URL(job.url).hostname)) {
+    return (
+      await browser.scripting.executeScript({
+        target: { tabId: workTab() },
+        func: inspectBoard,
+        args: [job, mode],
+      })
+    )[0]?.result;
+  }
+  if (mode === 'submit' || mode === 'continue') return 'needs input';
+
   return (
     await browser.scripting.executeScript({
       target: { tabId: workTab() },
@@ -349,9 +378,28 @@ dialog.onclose = () => {
         if (result === 'account changed') throw new Error('Portal account changed. Preview again.');
         continue;
       }
+      let submitted = false;
+      const steps = new Set<string>();
       for (let i = 0; i < 24; i++) {
         await wait();
         const verdict = await probe(job, 'verify').catch(() => undefined);
+        if (verdict === 'account changed')
+          throw new Error('Portal account changed. Check the last application before continuing.');
+        if (!submitted && (verdict === 'review' || verdict === 'next')) {
+          await checkpoint();
+          if (verdict === 'review') {
+            // Reserve the one final submission before dispatch, even if navigation loses the reply.
+            submitted = true;
+            await probe(job, 'submit').catch(() => undefined);
+          } else {
+            const step = (await browser.tabs.get(workTab())).url;
+            if (!step || steps.has(step) || steps.size >= 4) continue;
+            steps.add(step);
+            await checkpoint();
+            await probe(job, 'continue').catch(() => undefined);
+          }
+          continue;
+        }
         if (verdict === 'needs input') {
           note.textContent = 'Needs input · check portal';
           break;

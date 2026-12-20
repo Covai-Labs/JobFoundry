@@ -109,8 +109,8 @@ export function Labs() {
     >
       <h3>Spray-n-Pray · Experimental</h3>
       <p>
-        Apply in batches on Foundit and Naukri using the résumé already on each site. No scoring or
-        tailoring. Your account could get blocked.
+        Apply in batches on Foundit, Naukri, LinkedIn, Indeed India, IIMJobs and Hirist using the
+        résumé already on each site. No scoring or tailoring. Your account could get blocked.
       </p>
       <label>
         <input type="checkbox" checked={enabled} onChange={toggle} /> Show Spray-n-Pray in this

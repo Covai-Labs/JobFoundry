@@ -1,4 +1,5 @@
-export type Portal = 'Foundit' | 'Naukri';
+import { boardSearch, type boards } from './boards.ts';
+export type Portal = 'Foundit' | 'Naukri' | keyof typeof boards;
 export type Job = {
   title: string;
   company: string;
@@ -13,6 +14,8 @@ export function searchUrl(portal: Portal, title: string, place: string, page: nu
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
+  if (portal !== 'Foundit' && portal !== 'Naukri')
+    return boardSearch(portal, title, place, page, slug(title));
   const query = slug(title) + '-jobs' + (place ? '-in-' + slug(place) : '');
   return portal === 'Foundit'
     ? 'https://www.foundit.in/search/' +
