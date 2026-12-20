@@ -49,7 +49,11 @@ function record(db, row, user, action, portal) {
     VALUES (?,?,?,?,'Portal default résumé','extension',?,?)
     ON CONFLICT(user_id,job_id) DO NOTHING`
   ).run(randomUUID(), user, jobId, row.confirmedAt, row.created_at, row.updated_at);
-  return { known: Boolean(linked), id: jobId, recorded: true };
+  // Acknowledgement covers the submission. The board may retain a later or terminal status.
+  const trackerStatus = scoped
+    ? lookup.get(user, jobId).status
+    : db.prepare('SELECT status FROM jobs WHERE id=?').get(jobId).status;
+  return { known: Boolean(linked), id: jobId, recorded: true, trackerStatus };
 }
 
 export function registerSpray(app, db, authenticate, checkRateLimit) {

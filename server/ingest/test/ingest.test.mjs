@@ -554,7 +554,9 @@ test('Spray isolates portal history per user and does not queue a fetch', async 
   assert.equal(db.prepare('SELECT status FROM user_jobs').get().status, 'applied');
   assert.equal((await call(first, 'confirmed')).json().recorded, true);
   db.prepare("UPDATE user_jobs SET status='archived'").run();
-  assert.equal((await call(first, 'confirmed')).json().recorded, true);
+  const replay = (await call(first, 'confirmed')).json();
+  assert.equal(replay.recorded, true);
+  assert.equal(replay.trackerStatus, 'archived');
   assert.equal(db.prepare('SELECT status FROM user_jobs').get().status, 'archived');
   assert.equal(db.prepare('SELECT count(*) n FROM application_submissions').get().n, 1);
   assert.equal((await call(second, 'check')).json().known, false);

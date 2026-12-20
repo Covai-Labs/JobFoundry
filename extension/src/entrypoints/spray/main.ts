@@ -59,11 +59,17 @@ function verifyConnection(current: Awaited<ReturnType<typeof getConfig>>) {
     throw new Error('Connection changed. Reopen Spray-n-Pray.');
   if (stopped) throw new Error('Stopped.');
 }
-async function checkpoint() {
-  do {
-    while (paused && !stopped) await wait();
-    verifyConnection(await getConfig());
-  } while (paused);
+function checkpoint(): Promise<void> {
+  if (paused && !stopped) return wait().then(checkpoint);
+  return getConfig().then(
+    (current) => {
+      verifyConnection(current);
+      if (paused) return checkpoint();
+    },
+    (cause: unknown) => {
+      throw new Error('Unable to verify the connection. Reopen Spray-n-Pray.', { cause });
+    }
+  );
 }
 async function tracker(job: Job, action: 'check' | 'confirmed') {
   try {
@@ -87,7 +93,10 @@ async function tracker(job: Job, action: 'check' | 'confirmed') {
     const result = await response.json();
     if (typeof result.known !== 'boolean' || (action === 'confirmed' && result.recorded !== true))
       throw new Error('Tracker did not acknowledge this application.');
-    return result.known;
+    return {
+      known: Boolean(result.known),
+      trackerStatus: typeof result.trackerStatus === 'string' ? result.trackerStatus : 'applied',
+    };
   } catch (error) {
     throw new Error('Tracker unavailable. Check your connection and server version.', {
       cause: error,
@@ -97,11 +106,11 @@ async function tracker(job: Job, action: 'check' | 'confirmed') {
 // A portal click and a Tracker write have separate lifetimes. Never replay the click.
 function deliver(job: Job) {
   return tracker(job, 'confirmed')
-    .then(() => {
+    .then(({ trackerStatus }) => {
       localStorage.setItem(namespace + job.key, 'confirmed');
-      return true;
+      return trackerStatus;
     })
-    .catch(() => false);
+    .catch(() => null);
 }
 async function retryPending() {
   let pending = 0;
@@ -242,7 +251,7 @@ form.onsubmit = (event) => {
             continue;
           if (localStorage.getItem(namespace + job.key)) continue;
           await checkpoint();
-          if (!(await tracker(job, 'check'))) add(job);
+          if (!(await tracker(job, 'check')).known) add(job);
         }
         if (jobs.size >= limit) break;
       }
@@ -305,7 +314,7 @@ dialog.onclose = () => {
       status.textContent = confirmed + ' confirmed · ' + attempts + ' attempts · ' + job.company;
       controls();
       const key = namespace + job.key;
-      if (localStorage.getItem(key) !== null || (await tracker(job, 'check'))) {
+      if (localStorage.getItem(key) !== null || (await tracker(job, 'check')).known) {
         note.textContent = 'Skipped duplicate';
         continue;
       }
@@ -361,7 +370,9 @@ dialog.onclose = () => {
           })
         );
         note.textContent = 'Applied · Tracker sync pending';
-        if (await deliver(job)) note.textContent = 'Applied';
+        const saved = await deliver(job);
+        if (saved)
+          note.textContent = saved === 'applied' ? 'Applied' : 'Applied · Tracker kept ' + saved;
         else note.textContent = 'Applied · reopen to retry Tracker sync';
         break;
       }

@@ -47,8 +47,9 @@ export function scan(expected: string, enableFilter: boolean) {
   const accountNode = document.querySelector<HTMLElement>(
     'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
   );
-  const account =
-    accountNode?.dataset.userId?.trim() ?? accountNode?.textContent.trim().toLowerCase();
+  const accountId = accountNode?.dataset.userId?.trim();
+  const email = accountNode?.textContent.trim().toLowerCase();
+  const account = accountId ? 'id:' + accountId : email?.includes('@') ? email : undefined;
   if (!account || account.includes('*')) return jobs;
   const cards = document.querySelectorAll<HTMLElement>(
     foundit
@@ -114,8 +115,9 @@ export function inspect(job: Job, mode: 'check' | 'click' | 'verify') {
     const accountNode = document.querySelector<HTMLElement>(
       'header [data-user-id], nav [data-user-id], [data-testid="account-email"], .user-profile-email, .profile-email, .nI-gNb-drawer__email'
     );
-    const account =
-      accountNode?.dataset.userId?.trim() ?? accountNode?.textContent.trim().toLowerCase();
+    const accountId = accountNode?.dataset.userId?.trim();
+    const email = accountNode?.textContent.trim().toLowerCase();
+    const account = accountId ? 'id:' + accountId : email?.includes('@') ? email : undefined;
     if (!account || account !== job.account) return 'account changed';
   }
   if (
