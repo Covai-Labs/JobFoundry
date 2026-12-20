@@ -28,19 +28,25 @@ function posting(url) {
   return /^[\w%+.-]+$/.test(slug) && /^\d+$/.test(id) ? { prefix, id } : null;
 }
 
+function storedPostingId(url) {
+  if (url.startsWith('https://in.indeed.com/viewjob?')) {
+    try {
+      const id = new URL(url).searchParams.get('jk');
+      return id && /^[a-z0-9]{8,64}$/i.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
+  return posting(url.split(/[?#]/)[0])?.id ?? null;
+}
+
 // A late confirmation may race a manual import. Preserve later funnel stages.
 function record(db, row, user, action, portal) {
   const scoped = user !== 'legacy-admin' && user !== 'dev-user';
   const candidates = db
     .prepare('SELECT id,url,status FROM jobs WHERE id=? OR url=? OR url LIKE ?')
     .all(row.id, row.url, new URL(portal.prefix).origin + '/%' + portal.id + '%')
-    .filter(
-      (r) =>
-        r.id === row.id ||
-        r.url === row.url ||
-        posting(r.url.startsWith(indeedPrefix) ? r.url.split(/[&#]/)[0] : r.url.split(/[?#]/)[0])
-          ?.id === portal.id
-    );
+    .filter((r) => r.id === row.id || r.url === row.url || storedPostingId(r.url) === portal.id);
   const lookup = db.prepare(
     'SELECT status,furthest_stage FROM user_jobs WHERE user_id=? AND job_id=?'
   );

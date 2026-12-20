@@ -188,8 +188,10 @@ export function inspectBoard(job: Job, mode: 'check' | 'click' | 'verify' | 'sub
     Array.from(root?.querySelectorAll('button') ?? []).some((el) =>
       /^applied$/i.test(el.innerText.trim())
     );
+  const accountMismatch = !account || account !== job.account;
+  if ((mode === 'check' || mode === 'click') && accountMismatch) return 'account changed';
   if (applied) return mode === 'verify' ? 'confirmed' : 'already applied';
-  if (!account || account !== job.account) return 'account changed';
+  if (accountMismatch) return 'account changed';
   if (
     document.querySelector(
       'iframe[src*="captcha"],.ia-Questions-item,[data-testid="questions-form"],.jobs-easy-apply-form-section__grouping input:invalid'
