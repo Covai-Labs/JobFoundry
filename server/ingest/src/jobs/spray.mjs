@@ -2,12 +2,28 @@ import { randomUUID } from 'node:crypto';
 import { normalizeJob } from './normalize.mjs';
 import { insertIfNew } from './dedup.mjs';
 
-const prefixes = ['https://www.foundit.in/job/', 'https://www.naukri.com/job-listings-'];
+const prefixes = [
+  'https://www.foundit.in/job/',
+  'https://www.naukri.com/job-listings-',
+  'https://www.linkedin.com/jobs/view/',
+  'https://www.iimjobs.com/j/',
+  'https://www.iimjobs.com/job/',
+  'https://www.hirist.tech/j/',
+  'https://www.hirist.tech/job/',
+];
+const indeedPrefix = 'https://in.indeed.com/viewjob?jk=';
 
 function posting(url) {
+  if (url.startsWith(indeedPrefix)) {
+    const id = url.slice(indeedPrefix.length);
+    return /^[a-z0-9]{8,64}$/i.test(id) ? { prefix: indeedPrefix, id } : null;
+  }
   const prefix = prefixes.find((p) => url.startsWith(p));
   if (!prefix) return null;
-  const slug = url.slice(prefix.length).replace(/\/$/, '');
+  const slug = url
+    .slice(prefix.length)
+    .replace(/\/$/, '')
+    .replace(/\.html$/, '');
   const id = slug.slice(slug.lastIndexOf('-') + 1);
   return /^[\w%+.-]+$/.test(slug) && /^\d+$/.test(id) ? { prefix, id } : null;
 }
@@ -17,10 +33,13 @@ function record(db, row, user, action, portal) {
   const scoped = user !== 'legacy-admin' && user !== 'dev-user';
   const candidates = db
     .prepare('SELECT id,url,status FROM jobs WHERE id=? OR url=? OR url LIKE ?')
-    .all(row.id, row.url, portal.prefix + '%' + portal.id + '%')
+    .all(row.id, row.url, new URL(portal.prefix).origin + '/%' + portal.id + '%')
     .filter(
       (r) =>
-        r.id === row.id || r.url === row.url || posting(r.url.split(/[?#]/)[0])?.id === portal.id
+        r.id === row.id ||
+        r.url === row.url ||
+        posting(r.url.startsWith(indeedPrefix) ? r.url.split('&')[0] : r.url.split(/[?#]/)[0])
+          ?.id === portal.id
     );
   const lookup = db.prepare(
     'SELECT status,furthest_stage FROM user_jobs WHERE user_id=? AND job_id=?'

@@ -565,3 +565,33 @@ test('Spray isolates portal history per user and does not queue a fetch', async 
   assert.equal(db.prepare('SELECT count(*) n FROM application_submissions').get().n, 2);
   assert.equal(db.prepare('SELECT count(*) n FROM relay_tasks').get().n, 0);
 });
+
+test('Spray records distinct portals and Indeed query IDs, rejecting foreign lookalikes', async (t) => {
+  const { db, app } = makeApp();
+  t.after(() => app.close());
+  const call = (url, action = 'confirmed') =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/spray/tracker',
+      headers: { authorization: 'Bearer testkey' },
+      payload: { action, job: { title: 'Engineer', company: 'Acme', url } },
+    });
+  for (const url of [
+    'https://www.linkedin.com/jobs/view/123/',
+    'https://www.iimjobs.com/j/test-123.html',
+    'https://www.hirist.tech/j/test-123',
+    'https://in.indeed.com/viewjob?jk=abc1234567',
+    'https://in.indeed.com/viewjob?jk=abc1234568',
+  ]) {
+    assert.equal((await call(url, 'check')).json().known, false, url);
+    assert.equal((await call(url)).json().recorded, true, url);
+    assert.equal((await call(url, 'check')).json().known, true, url);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n, 5);
+  for (const url of [
+    'https://www.linkedin.com.bad.com/jobs/view/123',
+    'https://www.hirist.tech/j/applied',
+    'https://in.indeed.com/viewjob?jk=abc1234567&redirect=bad',
+  ])
+    assert.equal((await call(url)).statusCode, 400);
+});

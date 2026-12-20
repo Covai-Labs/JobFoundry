@@ -1444,7 +1444,6 @@ export default defineBackground(() => {
   onMessage('content:jobsDiscovered', async ({ data, sender }) => {
     if (
       sender?.tab?.id != null &&
-      sender.tab.url?.startsWith('https://www.naukri.com/') &&
       (await api.storage.session?.get('sprayWorker'))?.sprayWorker?.tab === sender.tab.id
     )
       return { ok: true, ingested: 0 };
