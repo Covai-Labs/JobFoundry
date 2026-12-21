@@ -176,11 +176,35 @@ class JobStore:
         self.conn.commit()
         return reset_count
 
+    @staticmethod
+    def _hydrate_user_job_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+        result = []
+        for row in rows:
+            d = dict(row)
+            if d.get("resume_json"):
+                try:
+                    d["master_resume"] = json.loads(d["resume_json"])
+                except Exception:
+                    d["master_resume"] = None
+            else:
+                d["master_resume"] = None
+            result.append(d)
+        return result
+
     def get_unscored_user_jobs(
-        self, limit: int = 50, max_attempts: int = 5
+        self,
+        limit: int = 50,
+        max_attempts: int = 5,
+        *,
+        include_tailor_failed: bool = True,
     ) -> list[dict[str, Any]]:
+        retry_clause = (
+            "uj.status IN ('score_failed', 'tailor_failed')"
+            if include_tailor_failed
+            else "uj.status = 'score_failed'"
+        )
         cursor = self.conn.execute(
-            """
+            f"""
             SELECT 
                 uj.id as user_job_id,
                 uj.user_id,
@@ -202,7 +226,7 @@ class JobStore:
             JOIN user_resumes ur ON ur.user_id = uj.user_id AND ur.is_active = 1
             WHERE (
                 (uj.fit_score IS NULL AND uj.status = 'new')
-                OR (uj.status IN ('score_failed', 'tailor_failed'))
+                OR ({retry_clause})
             )
             AND COALESCE(uj.attempt_count, 0) < ?
             AND ur.resume_json IS NOT NULL
@@ -211,19 +235,42 @@ class JobStore:
             """,
             (max_attempts, limit),
         )
-        rows = cursor.fetchall()
-        result = []
-        for row in rows:
-            d = dict(row)
-            if d.get("resume_json"):
-                try:
-                    d["master_resume"] = json.loads(d["resume_json"])
-                except Exception:
-                    d["master_resume"] = None
-            else:
-                d["master_resume"] = None
-            result.append(d)
-        return result
+        return self._hydrate_user_job_rows(cursor.fetchall())
+
+    def get_pending_tailor_user_jobs(
+        self, limit: int = 50, max_attempts: int = 5
+    ) -> list[dict[str, Any]]:
+        cursor = self.conn.execute(
+            """
+            SELECT
+                uj.id as user_job_id,
+                uj.user_id,
+                uj.job_id,
+                COALESCE(uj.attempt_count, 0) as attempt_count,
+                uj.fit_notes,
+                j.id,
+                j.title,
+                j.company,
+                j.location,
+                j.url,
+                j.source,
+                j.posted_at,
+                j.description,
+                j.fingerprint,
+                ur.id as resume_id,
+                ur.resume_json
+            FROM user_jobs uj
+            JOIN jobs j ON uj.job_id = j.id
+            JOIN user_resumes ur ON ur.user_id = uj.user_id AND ur.is_active = 1
+            WHERE uj.status IN ('tailoring', 'tailor_failed')
+              AND COALESCE(uj.attempt_count, 0) < ?
+              AND ur.resume_json IS NOT NULL
+            ORDER BY uj.updated_at ASC
+            LIMIT ?
+            """,
+            (max_attempts, limit),
+        )
+        return self._hydrate_user_job_rows(cursor.fetchall())
 
     def mark_user_job_failed(self, user_job_id: str, error_message: str) -> dict[str, Any]:
         now = int(time.time() * 1000)
@@ -334,18 +381,44 @@ class JobStore:
         return dict(row) if row else {}
 
     def get_unscored_jobs(
+        self,
+        limit: int = 50,
+        max_attempts: int = 5,
+        *,
+        include_tailor_failed: bool = True,
+    ) -> list[dict[str, Any]]:
+        retry_clause = (
+            "status IN ('score_failed', 'tailor_failed')"
+            if include_tailor_failed
+            else "status = 'score_failed'"
+        )
+        cursor = self.conn.execute(
+            f"""
+            SELECT id, title, company, location, url, source, posted_at, description, fingerprint, liveness, fit_score, fit_notes, status, tailored_resume_id, COALESCE(attempt_count, 0) as attempt_count, created_at, updated_at
+            FROM jobs
+            WHERE (
+                (fit_score IS NULL AND status = 'new')
+                OR ({retry_clause})
+            )
+            AND COALESCE(attempt_count, 0) < ?
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (max_attempts, limit),
+        )
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+
+    def get_pending_tailor_jobs(
         self, limit: int = 50, max_attempts: int = 5
     ) -> list[dict[str, Any]]:
         cursor = self.conn.execute(
             """
             SELECT id, title, company, location, url, source, posted_at, description, fingerprint, liveness, fit_score, fit_notes, status, tailored_resume_id, COALESCE(attempt_count, 0) as attempt_count, created_at, updated_at
             FROM jobs
-            WHERE (
-                (fit_score IS NULL AND status = 'new')
-                OR (status IN ('score_failed', 'tailor_failed'))
-            )
-            AND COALESCE(attempt_count, 0) < ?
-            ORDER BY created_at ASC
+            WHERE status IN ('tailoring', 'tailor_failed')
+              AND COALESCE(attempt_count, 0) < ?
+            ORDER BY updated_at ASC
             LIMIT ?
             """,
             (max_attempts, limit),

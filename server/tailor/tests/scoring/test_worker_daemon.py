@@ -240,7 +240,9 @@ async def test_worker_retries_interrupted_tailoring_after_reopening_database(tmp
     daemon.start()
     try:
         await asyncio.wait_for(rendering.wait(), timeout=5)
-        assert (await daemon.tick())["status"] == "already_running"
+        assert (await daemon.tailor_tick())["status"] == "already_running"
+        # Scoring loop must remain unblocked while tailoring is in flight.
+        assert (await daemon.tick())["status"] == "completed"
     finally:
         await daemon.stop()
         store.close()
@@ -254,8 +256,11 @@ async def test_worker_retries_interrupted_tailoring_after_reopening_database(tmp
         restarted = WorkerDaemon(
             store=reopened, screener=screener, tailor=completed_tailor, enabled=True
         )
-        result = await restarted.tick()
-        assert result["result"]["tailored"] == 1
+        score_result = await restarted.tick()
+        assert score_result["result"]["queued_for_tailoring"] == 1
+        assert score_result["result"]["tailored"] == 0
+        tailor_result = await restarted.tailor_tick()
+        assert tailor_result["result"]["tailored"] == 1
         status, score, resume_id = reopened.conn.execute(query).fetchone()
         assert (status, score) == ("tailored", 88)
         assert resume_id
@@ -489,3 +494,143 @@ async def test_worker_daemon_skips_tick_on_settings_read_error(store: JobStore, 
     assert res["ok"] is False
     assert res["status"] == "settings_read_error"
     assert daemon.enabled is False
+
+
+@pytest.mark.asyncio
+async def test_scoring_tailor_abandons_uncancellable_task_on_timeout(tmp_path: Path):
+    release = asyncio.Event()
+
+    class StubbornOrchestrator(FakeOrchestrator):
+        async def run(self, request, *, theme, output_dir):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                # Simulate LangGraph/HTTPX cleanup that stalls beyond cancel grace.
+                await release.wait()
+                raise
+
+    from resume_ops_api.api.models import TailorRequest
+
+    base = fake_scoring_tailor(tmp_path)
+    tailor = ScoringTailor(
+        StubbornOrchestrator(),
+        base.themes,
+        tmp_path,
+        timeout_seconds=0.02,
+        cancel_grace_seconds=0.02,
+    )
+    req = TailorRequest(
+        resume={"basics": {"name": "Candidate"}},
+        job_description="Test JD",
+        theme="jsonresume-theme-folio",
+    )
+    with pytest.raises(TimeoutError, match="0.02 seconds"):
+        await asyncio.wait_for(
+            tailor.tailor(req, user_id="u1", job_id="j1"),
+            timeout=1.0,
+        )
+    release.set()
+    await asyncio.sleep(0.05)
+
+
+@pytest.mark.asyncio
+async def test_tailor_loop_honors_user_tailor_timeout_setting(tmp_path: Path, screener: Screener):
+    seen_timeouts: list[float | None] = []
+
+    class RecordingTailor(ScoringTailor):
+        async def tailor(self, request, *, user_id, job_id, timeout_seconds=None):
+            seen_timeouts.append(timeout_seconds)
+
+    db_path = str(tmp_path / "jobfoundry.db")
+    schema_path = Path(__file__).resolve().parents[4] / "server/ingest/src/db/schema.sql"
+    store = JobStore(db_path)
+    store.init_schema(schema_path.read_text(encoding="utf-8"))
+    store.conn.executescript("""
+        INSERT INTO users (id, email, password_hash, api_key, created_at, updated_at)
+        VALUES ('u1', 'u@test.com', 'hash', 'k1', 1, 1);
+        INSERT INTO user_resumes (id, user_id, resume_json, created_at, updated_at)
+        VALUES ('r1', 'u1', '{"basics":{"name":"Candidate"}}', 1, 1);
+        INSERT INTO user_settings (user_id, key, value, updated_at)
+        VALUES ('u1', 'tailor_timeout_seconds', '42', 1);
+        INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+        VALUES ('j1', 'Engineer', 'Co', 'https://example.com/1', 'test', 'Build software', 1, 1);
+        INSERT INTO user_jobs (id, user_id, job_id, fit_score, status, created_at, updated_at)
+        VALUES ('uj1', 'u1', 'j1', 90, 'tailoring', 1, 1);
+    """)
+    store.close()
+
+    reopened = JobStore(db_path, require_existing=True)
+    try:
+        base = fake_scoring_tailor(tmp_path / "artifacts")
+        tailor = RecordingTailor(base.orchestrator, base.themes, tmp_path / "artifacts")
+        daemon = WorkerDaemon(store=reopened, screener=screener, tailor=tailor, enabled=True)
+        await daemon.tick()
+        res = await daemon.tailor_tick()
+        assert res["result"]["tailored"] == 1
+        assert seen_timeouts == [42.0]
+    finally:
+        reopened.close()
+
+
+@pytest.mark.asyncio
+async def test_scoring_loop_does_not_block_on_stuck_tailoring(tmp_path: Path, screener: Screener):
+    tailoring_started = asyncio.Event()
+    finish_tailoring = asyncio.Event()
+
+    class BlockingOrchestrator(FakeOrchestrator):
+        async def run(self, request, *, theme, output_dir):
+            tailoring_started.set()
+            await finish_tailoring.wait()
+            return await super().run(request, theme=theme, output_dir=output_dir)
+
+    db_path = str(tmp_path / "jobfoundry.db")
+    schema_path = Path(__file__).resolve().parents[4] / "server/ingest/src/db/schema.sql"
+    store = JobStore(db_path)
+    store.init_schema(schema_path.read_text(encoding="utf-8"))
+    store.conn.executescript("""
+        INSERT INTO users (id, email, password_hash, api_key, created_at, updated_at)
+        VALUES ('u1', 'u@test.com', 'hash', 'k1', 1, 1);
+        INSERT INTO user_resumes (id, user_id, resume_json, created_at, updated_at)
+        VALUES ('r1', 'u1', '{"basics":{"name":"Candidate"}}', 1, 1);
+        INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+        VALUES ('j1', 'Engineer', 'Co', 'https://example.com/1', 'test', 'Job 1', 1, 1);
+        INSERT INTO user_jobs (id, user_id, job_id, created_at, updated_at)
+        VALUES ('uj1', 'u1', 'j1', 1, 1);
+    """)
+    store.close()
+
+    reopened = JobStore(db_path, require_existing=True)
+    try:
+        base = fake_scoring_tailor(tmp_path / "artifacts")
+        tailor = ScoringTailor(BlockingOrchestrator(), base.themes, tmp_path / "artifacts")
+        daemon = WorkerDaemon(
+            store=reopened,
+            screener=screener,
+            tailor=tailor,
+            poll_interval_seconds=10.0,
+            enabled=True,
+        )
+        # First scoring pass queues j1 for tailoring
+        first = await daemon.tick()
+        assert first["result"]["queued_for_tailoring"] == 1
+
+        tailor_task = asyncio.create_task(daemon.tailor_tick())
+        await asyncio.wait_for(tailoring_started.wait(), timeout=5)
+        assert (await daemon.tailor_tick())["status"] == "already_running"
+
+        # Insert a second job while j1 tailoring is blocked and confirm scoring processes it
+        reopened.conn.executescript("""
+            INSERT INTO jobs (id, title, company, url, source, description, created_at, updated_at)
+            VALUES ('j2', 'Lead', 'Co', 'https://example.com/2', 'test', 'Job 2', 2, 2);
+            INSERT INTO user_jobs (id, user_id, job_id, created_at, updated_at)
+            VALUES ('uj2', 'u1', 'j2', 2, 2);
+        """)
+        second = await daemon.tick()
+        assert second["status"] == "completed"
+        assert second["result"]["processed"] == 1
+        assert second["result"]["queued_for_tailoring"] == 1
+
+        finish_tailoring.set()
+        await tailor_task
+    finally:
+        reopened.close()
