@@ -2432,6 +2432,7 @@ export function buildApp({
         source,
         company,
         min_score,
+        ingested_within_days,
         search,
         sort_by = 'created_at',
         order = 'desc',
@@ -2479,6 +2480,16 @@ export function buildApp({
       if (min_score !== undefined && min_score !== '') {
         whereClause += isMultiTenant ? ' AND uj.fit_score >= ?' : ' AND fit_score >= ?';
         whereParams.push(Number(min_score));
+      }
+      if (ingested_within_days !== undefined && ingested_within_days !== '') {
+        const parsedDays = Number(ingested_within_days);
+        if (Number.isFinite(parsedDays) && parsedDays > 0 && parsedDays <= 3650) {
+          const cutoff = Date.now() - parsedDays * 86_400_000;
+          whereClause += isMultiTenant
+            ? ' AND COALESCE(uj.created_at, j.created_at) >= ?'
+            : ' AND created_at >= ?';
+          whereParams.push(cutoff);
+        }
       }
       if (search) {
         whereClause += isMultiTenant

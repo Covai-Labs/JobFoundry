@@ -39,10 +39,16 @@ const ajv = new AjvClass({ strict: false, allErrors: true, validateSchema: false
 addFormatsFn(ajv);
 const schemaValidator = ajv.compile(resumeSchema);
 
+export type ResumeEditorTab = 'overview' | 'form' | 'json' | 'preview';
+
 export interface ResumeManagerProps {
   onActiveResumeChange?: (hasActive: boolean) => void;
   onThemeChange?: (_theme: string) => void;
   onPageModeChange?: (_mode: 'single' | 'multi') => void;
+  activeSection?: ResumeEditorTab;
+  onSectionChange?: (section: ResumeEditorTab) => void;
+  onValidationErrorsChange?: (errors: string[]) => void;
+  hideSectionTabs?: boolean;
 }
 
 const getSegmentStyle = (isActive: boolean, disabled: boolean = false): React.CSSProperties => ({
@@ -114,6 +120,10 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   onActiveResumeChange,
   onThemeChange,
   onPageModeChange,
+  activeSection,
+  onSectionChange,
+  onValidationErrorsChange,
+  hideSectionTabs = false,
 }) => {
   const [resumes, setResumes] = useState<UserResume[]>([]);
   const [activeResume, setActiveResume] = useState<UserResume | null>(null);
@@ -122,7 +132,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
 
   // Editor states
-  const [editorMode, setEditorMode] = useState<'overview' | 'form' | 'json' | 'preview'>('form');
+  const [editorMode, setEditorMode] = useState<ResumeEditorTab>(activeSection ?? 'form');
   const [title, setTitle] = useState<string>('Master Resume');
   const [jsonText, setJsonText] = useState<string>('');
   const [initialJsonText, setInitialJsonText] = useState<string>('');
@@ -713,7 +723,11 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
   };
 
-  const handleSwitchToForm = () => {
+  useEffect(() => {
+    onValidationErrorsChange?.(validationErrors);
+  }, [validationErrors, onValidationErrorsChange]);
+
+  const handleSwitchToForm = useCallback(() => {
     if (validationErrors.length > 0) {
       setError(
         'Cannot switch to form editor while JSON has syntax or schema errors. Please resolve them first.'
@@ -722,7 +736,20 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     }
     setError(null);
     setEditorMode('form');
-  };
+    onSectionChange?.('form');
+  }, [validationErrors.length, onSectionChange]);
+
+  useEffect(() => {
+    if (!activeSection || activeSection === editorMode) return;
+    if (activeSection === 'form') {
+      handleSwitchToForm();
+    } else if (activeSection === 'preview' && validationErrors.length > 0) {
+      setError('Resolve schema validation errors to preview themes.');
+    } else {
+      setError(null);
+      setEditorMode(activeSection);
+    }
+  }, [activeSection, editorMode, validationErrors.length, handleSwitchToForm]);
 
   const handleSave = async (asNew: boolean = false) => {
     const isValid = validateJson(jsonText);
@@ -936,50 +963,53 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
           gap: '0.75rem',
         }}
       >
-        {/* Navigation Segmented Control */}
-        <div
-          aria-label="Resume Views"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            background: 'var(--bg-primary)',
-            padding: '3px',
-            borderRadius: 'var(--radius-md, 8px)',
-            border: '1px solid var(--border-subtle)',
-            gap: '2px',
-          }}
-        >
-          {EDITOR_TABS.map((tab) => {
-            const isActive = editorMode === tab.id;
-            const isDisabled = tab.disabledCondition
-              ? tab.disabledCondition(validationErrors)
-              : false;
-            const TabIcon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => {
-                  if (tab.id === 'form') {
-                    handleSwitchToForm();
-                  } else {
-                    setEditorMode(tab.id);
-                  }
-                }}
-                disabled={isDisabled}
-                style={getSegmentStyle(isActive, isDisabled)}
-                title={isDisabled ? tab.disabledTitle : tab.title}
-              >
-                <TabIcon
-                  size={14}
-                  style={{ color: isActive ? 'var(--accent-primary)' : 'inherit' }}
-                />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Navigation Segmented Control (hidden when left sidebar accordion is expanded) */}
+        {!hideSectionTabs && (
+          <div
+            aria-label="Resume Views"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: 'var(--bg-primary)',
+              padding: '3px',
+              borderRadius: 'var(--radius-md, 8px)',
+              border: '1px solid var(--border-subtle)',
+              gap: '2px',
+            }}
+          >
+            {EDITOR_TABS.map((tab) => {
+              const isActive = editorMode === tab.id;
+              const isDisabled = tab.disabledCondition
+                ? tab.disabledCondition(validationErrors)
+                : false;
+              const TabIcon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    if (tab.id === 'form') {
+                      handleSwitchToForm();
+                    } else {
+                      setEditorMode(tab.id);
+                      onSectionChange?.(tab.id);
+                    }
+                  }}
+                  disabled={isDisabled}
+                  style={getSegmentStyle(isActive, isDisabled)}
+                  title={isDisabled ? tab.disabledTitle : tab.title}
+                >
+                  <TabIcon
+                    size={14}
+                    style={{ color: isActive ? 'var(--accent-primary)' : 'inherit' }}
+                  />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Global Action & Status Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>

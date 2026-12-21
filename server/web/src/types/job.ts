@@ -66,6 +66,7 @@ export interface JobFilters {
   status?: string;
   source?: string;
   min_score?: number;
+  ingested_within_days?: number;
   search?: string;
   sort_by?: 'fit_score' | 'created_at' | 'updated_at' | 'title' | 'company' | 'status';
   order?: 'asc' | 'desc';

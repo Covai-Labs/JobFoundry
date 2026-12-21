@@ -5,7 +5,7 @@ import { JobCard } from './JobCard';
 import { TriageListItem } from './TriageListItem';
 import { JobWorkbench } from './JobWorkbench';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
-import { filterJobs, FilterCriteria } from '../filters/filterUtils';
+import { filterJobs, FilterCriteria, parseIngestedDaysParam } from '../filters/filterUtils';
 import { FeedEmptyState } from './FeedEmptyState';
 import {
   ACTIONABLE_FILTER,
@@ -72,12 +72,77 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     triggerScanPortals,
     dismissBanner,
   } = useExtensionBridge(onRefreshJobs);
-  const [filters, setFilters] = useState<FilterCriteria>({
-    search: initialFilters?.search ?? '',
-    status: initialFilters?.status ?? ACTIONABLE_FILTER,
-    source: initialFilters?.source ?? 'all',
-    minScore: initialFilters?.minScore,
+  const [filters, setFilters] = useState<FilterCriteria>(() => {
+    const urlDays =
+      typeof window !== 'undefined'
+        ? parseIngestedDaysParam(new URLSearchParams(window.location.search).get('days'))
+        : undefined;
+    return {
+      search: initialFilters?.search ?? '',
+      status: initialFilters?.status ?? ACTIONABLE_FILTER,
+      source: initialFilters?.source ?? 'all',
+      minScore: initialFilters?.minScore,
+      ingestedWithinDays: initialFilters?.ingestedWithinDays ?? urlDays,
+    };
   });
+  const [serverDateJobs, setServerDateJobs] = useState<Job[] | null>(null);
+  const [loadingDateFilter, setLoadingDateFilter] = useState(false);
+
+  const handleIngestedDaysChange = (days: number | undefined) => {
+    setFilters((f) => ({ ...f, ingestedWithinDays: days }));
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (days !== undefined) {
+          url.searchParams.set('days', String(days));
+        } else {
+          url.searchParams.delete('days');
+        }
+        window.history.pushState({}, '', url.toString());
+      } catch {}
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const days = parseIngestedDaysParam(new URLSearchParams(window.location.search).get('days'));
+      setFilters((f) => (f.ingestedWithinDays === days ? f : { ...f, ingestedWithinDays: days }));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const days = filters.ingestedWithinDays;
+    if (days === undefined) {
+      setServerDateJobs(null);
+      setLoadingDateFilter(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDateFilter(true);
+    api
+      .getJobsPage({
+        ingested_within_days: days,
+        limit: 1000,
+        offset: 0,
+        sort_by: 'fit_score',
+        order: 'desc',
+      })
+      .then((page) => {
+        if (!cancelled) setServerDateJobs(page.jobs);
+      })
+      .catch(() => {
+        if (!cancelled) setServerDateJobs(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDateFilter(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filters.ingestedWithinDays]);
 
   const [sortOption, setSortOption] = useState<SortOption>('score_desc');
   const [viewMode, setViewMode] = useState<'split' | 'grid'>(() => {
@@ -118,12 +183,15 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     localStorage.setItem('jf_feed_view_mode', mode);
   };
 
+  const activeJobs =
+    filters.ingestedWithinDays !== undefined && serverDateJobs !== null ? serverDateJobs : jobs;
+
   const availableSources = useMemo(() => {
-    return Array.from(new Set(jobs.map((j) => j.source))).filter(Boolean);
-  }, [jobs]);
+    return Array.from(new Set(activeJobs.map((j) => j.source))).filter(Boolean);
+  }, [activeJobs]);
 
   const sortedAndFilteredJobs = useMemo(() => {
-    const list = filterJobs(jobs, filters);
+    const list = filterJobs(activeJobs, filters);
     return [...list].sort((a, b) => {
       switch (sortOption) {
         case 'score_desc': {
@@ -151,7 +219,7 @@ export const JobFeed: React.FC<JobFeedProps> = ({
           return (b.created_at || 0) - (a.created_at || 0);
       }
     });
-  }, [jobs, filters, sortOption]);
+  }, [activeJobs, filters, sortOption]);
 
   // Synchronize when external selection changes
   useEffect(() => {
@@ -394,7 +462,8 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     Boolean(filters.search) ||
     (filters.status !== 'all' && filters.status !== ACTIONABLE_FILTER) ||
     filters.source !== 'all' ||
-    filters.minScore !== undefined;
+    filters.minScore !== undefined ||
+    filters.ingestedWithinDays !== undefined;
 
   const isQueueView = (filters.status ?? ACTIONABLE_FILTER) === ACTIONABLE_FILTER;
 
@@ -402,8 +471,10 @@ export const JobFeed: React.FC<JobFeedProps> = ({
   // silent.
   const hiddenCount = useMemo(() => {
     if (!isQueueView) return 0;
-    return filterJobs(jobs, { ...filters, status: 'all' }).length - sortedAndFilteredJobs.length;
-  }, [jobs, filters, isQueueView, sortedAndFilteredJobs.length]);
+    return (
+      filterJobs(activeJobs, { ...filters, status: 'all' }).length - sortedAndFilteredJobs.length
+    );
+  }, [activeJobs, filters, isQueueView, sortedAndFilteredJobs.length]);
 
   const resetFilters = () => {
     setFilters({
@@ -411,7 +482,15 @@ export const JobFeed: React.FC<JobFeedProps> = ({
       status: 'all',
       source: 'all',
       minScore: undefined,
+      ingestedWithinDays: undefined,
     });
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('days');
+        window.history.pushState({}, '', url.toString());
+      } catch {}
+    }
   };
 
   useEffect(() => {
@@ -696,6 +775,31 @@ export const JobFeed: React.FC<JobFeedProps> = ({
             <option value={String(threshold)}>Qualified (≥ {threshold}%)</option>
             <option value="50">Medium Fit (≥ 50%)</option>
             <option value="0">Any Scored</option>
+          </select>
+
+          <select
+            value={
+              filters.ingestedWithinDays !== undefined ? String(filters.ingestedWithinDays) : 'all'
+            }
+            onChange={(e) => {
+              handleIngestedDaysChange(
+                e.target.value === 'all' ? undefined : Number(e.target.value)
+              );
+            }}
+            className="select-input"
+            aria-label="Filter by ingested date"
+            title={
+              loadingDateFilter
+                ? 'Loading matching jobs from server…'
+                : 'Filter by when job was ingested'
+            }
+          >
+            <option value="all">Any Time</option>
+            <option value="1">Last 24 hours</option>
+            <option value="3">Last 3 days</option>
+            <option value="7">Last 7 days</option>
+            <option value="14">Last 14 days</option>
+            <option value="30">Last 30 days</option>
           </select>
 
           {hasActiveFilters && (
