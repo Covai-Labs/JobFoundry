@@ -194,11 +194,11 @@ class StructuredLLMClient:
         rate_limit_period: float = 60.0,
         max_concurrency: int | None = None,
         enable_cache: bool = False,
-        max_retries: int = 10,
+        max_retries: int = 3,
         retry_min_wait: float = 3.0,
         retry_max_wait: float = 60.0,
         retry_multiplier: float = 3.0,
-        request_timeout: float = 600.0,
+        request_timeout: float = 120.0,
     ) -> None:
         self.completion_fn = completion_fn or acompletion
         self.enable_cache = enable_cache
