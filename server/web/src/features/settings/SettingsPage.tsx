@@ -17,7 +17,7 @@ import { Labs } from '../labs/Spray';
 import { FlaskConical } from 'lucide-react';
 import { ScraperSettingsTab } from './ScraperSettingsTab';
 import { RoleSuggestionModal } from './RoleSuggestionModal';
-import { ResumeManager } from '../resume/ResumeManager';
+import { ResumeManager, ResumeEditorTab } from '../resume/ResumeManager';
 import { THEME_CATALOG, findThemeMetadata } from '../resume/themeCatalog';
 import { ExtensionSyncView } from '../sync/ExtensionSyncView';
 import { RegistrationControls } from '../auth/RegistrationControls';
@@ -42,6 +42,11 @@ import {
   Zap,
   Sparkles,
   ChevronRight,
+  ChevronDown,
+  User,
+  FileEdit,
+  Code2,
+  Eye,
   ArrowRight,
   ArrowLeft,
   Check,
@@ -201,6 +206,50 @@ const DEFAULT_CONNECTIONS: LLMConnection[] = [
     updatedAt: 0,
   },
 ];
+
+const VALID_PROFILE_SECTIONS: ResumeEditorTab[] = ['overview', 'form', 'json', 'preview'];
+
+const PROFILE_SECTIONS: Array<{
+  id: ResumeEditorTab;
+  label: string;
+  icon: React.ComponentType<{ size: number; style?: React.CSSProperties }>;
+  title: string;
+}> = [
+  {
+    id: 'overview',
+    label: 'Active Profile',
+    icon: User,
+    title: 'View candidate overview, role keywords, and saved profile versions',
+  },
+  {
+    id: 'form',
+    label: 'Form Editor',
+    icon: FileEdit,
+    title: 'Visual form editing for basics, work, education, and skills',
+  },
+  {
+    id: 'json',
+    label: 'Raw JSON',
+    icon: Code2,
+    title: 'Direct code editor for canonical JSON Resume v1.0.0 schema',
+  },
+  {
+    id: 'preview',
+    label: 'Theme Preview',
+    icon: Eye,
+    title: 'Preview master resume across themes with live PDF render',
+  },
+];
+
+function getInitialProfileSection(): ResumeEditorTab {
+  if (typeof window !== 'undefined') {
+    try {
+      const section = new URLSearchParams(window.location.search).get('section') as ResumeEditorTab;
+      if (section && VALID_PROFILE_SECTIONS.includes(section)) return section;
+    } catch {}
+  }
+  return 'form';
+}
 
 function getInitialTab(): SettingsTab {
   if (typeof window !== 'undefined') {
@@ -620,6 +669,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
   const toast = useToast();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(getInitialTab);
+  const [profileSection, setProfileSection] = useState<ResumeEditorTab>(getInitialProfileSection);
+  const [profileAccordionOpen, setProfileAccordionOpen] = useState<boolean>(
+    () => getInitialTab() === 'profile'
+  );
+  const [profileValidationErrors, setProfileValidationErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsInfo | null>(null);
@@ -666,14 +720,56 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
 
   const handleTabChange = (tab: SettingsTab) => {
     setActiveTab(tab);
+    if (tab === 'profile') {
+      setProfileAccordionOpen(true);
+    }
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('tab', tab);
-        window.history.replaceState({}, '', url.toString());
+        if (tab === 'profile') {
+          url.searchParams.set('section', profileSection);
+        } else {
+          url.searchParams.delete('section');
+        }
+        window.history.pushState({}, '', url.toString());
       } catch {}
     }
   };
+
+  const handleProfileSectionChange = useCallback(
+    (section: ResumeEditorTab) => {
+      if ((section === 'form' || section === 'preview') && profileValidationErrors.length > 0) {
+        return;
+      }
+      setActiveTab('profile');
+      setProfileAccordionOpen(true);
+      setProfileSection(section);
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('tab', 'profile');
+          url.searchParams.set('section', section);
+          window.history.pushState({}, '', url.toString());
+        } catch {}
+      }
+    },
+    [profileValidationErrors.length]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const nextTab = getInitialTab();
+      setActiveTab(nextTab);
+      if (nextTab === 'profile') {
+        setProfileAccordionOpen(true);
+        setProfileSection(getInitialProfileSection());
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Extension settings state
   const [extensionConfig, setExtensionConfig] = useState<ExtensionConfig>({
@@ -2053,13 +2149,92 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
             </button>
             <button
               type="button"
-              onClick={() => handleTabChange('profile')}
+              onClick={() => {
+                if (activeTab === 'profile' && !isSidebarCollapsed) {
+                  setProfileAccordionOpen((open) => !open);
+                } else {
+                  handleTabChange('profile');
+                }
+              }}
+              aria-expanded={activeTab === 'profile' && profileAccordionOpen}
               className={`settings-nav-item ${activeTab === 'profile' ? 'active' : ''}`}
               title="Master Profile & Resume"
+              style={{ justifyContent: isSidebarCollapsed ? 'center' : 'space-between' }}
             >
-              <FileText size={16} style={{ flexShrink: 0 }} />
-              <span className="settings-nav-label">Master Profile &amp; Resume</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
+                <FileText size={16} style={{ flexShrink: 0 }} />
+                <span className="settings-nav-label">Master Profile &amp; Resume</span>
+              </span>
+              {!isSidebarCollapsed &&
+                (profileAccordionOpen && activeTab === 'profile' ? (
+                  <ChevronDown size={14} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
+                ) : (
+                  <ChevronRight size={14} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
+                ))}
             </button>
+            {!isSidebarCollapsed && activeTab === 'profile' && profileAccordionOpen && (
+              <div
+                role="group"
+                aria-label="Master Profile sections"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.15rem',
+                  marginLeft: '0.85rem',
+                  paddingLeft: '0.65rem',
+                  borderLeft: '1px solid var(--border-subtle)',
+                  marginTop: '0.15rem',
+                  marginBottom: '0.25rem',
+                }}
+              >
+                {PROFILE_SECTIONS.map((section) => {
+                  const SectionIcon = section.icon;
+                  const isActiveSection = profileSection === section.id;
+                  const isDisabled = section.id === 'preview' && profileValidationErrors.length > 0;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      onClick={() => handleProfileSectionChange(section.id)}
+                      disabled={isDisabled}
+                      aria-current={isActiveSection ? 'page' : undefined}
+                      title={
+                        isDisabled
+                          ? 'Resolve schema validation errors to preview themes'
+                          : section.title
+                      }
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        width: '100%',
+                        padding: '0.4rem 0.6rem',
+                        borderRadius: 'var(--radius-sm, 6px)',
+                        border: 'none',
+                        background: isActiveSection
+                          ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)'
+                          : 'transparent',
+                        color: isActiveSection ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        fontSize: '0.82rem',
+                        fontWeight: isActiveSection ? 600 : 500,
+                        cursor: isDisabled ? 'not-allowed' : 'pointer',
+                        opacity: isDisabled ? 0.55 : 1,
+                        textAlign: 'left',
+                      }}
+                    >
+                      <SectionIcon
+                        size={14}
+                        style={{
+                          flexShrink: 0,
+                          color: isActiveSection ? 'var(--accent-primary)' : 'var(--text-muted)',
+                        }}
+                      />
+                      <span>{section.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => handleTabChange('scrapers')}
@@ -2196,6 +2371,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
                       onPageModeChange={(newMode) =>
                         setFormSettings((prev) => ({ ...prev, tailor_page_mode: newMode }))
                       }
+                      activeSection={profileSection}
+                      onSectionChange={handleProfileSectionChange}
+                      onValidationErrorsChange={setProfileValidationErrors}
+                      hideSectionTabs={!isSidebarCollapsed && profileAccordionOpen}
                     />
                   </div>
                   {/* Next / Previous Step Footer Navigation */}

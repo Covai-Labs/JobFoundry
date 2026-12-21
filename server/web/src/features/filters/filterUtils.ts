@@ -1,12 +1,23 @@
 import { Job, FitNotes } from '../../types/job';
 import { ACTIONABLE_FILTER, isActionableStatus } from '../../lib/jobStages';
 
+export const INGESTED_DAY_PRESETS = [1, 3, 7, 14, 30] as const;
+
+export function parseIngestedDaysParam(raw: string | null | undefined): number | undefined {
+  if (!raw) return undefined;
+  const num = Number(raw);
+  return INGESTED_DAY_PRESETS.includes(num as (typeof INGESTED_DAY_PRESETS)[number])
+    ? num
+    : undefined;
+}
+
 export interface FilterCriteria {
   search?: string;
   status?: string;
   source?: string;
   minScore?: number;
   maxScore?: number;
+  ingestedWithinDays?: number;
 }
 
 export type ScoreCategory = 'high' | 'medium' | 'low' | 'unscored';
@@ -65,6 +76,14 @@ export function filterJobs(jobs: Job[], criteria: FilterCriteria): Job[] {
         job.fit_score !== undefined &&
         job.fit_score > criteria.maxScore
       ) {
+        return false;
+      }
+    }
+
+    // 5. Ingested date filter
+    if (criteria.ingestedWithinDays !== undefined && criteria.ingestedWithinDays > 0) {
+      const cutoff = Date.now() - criteria.ingestedWithinDays * 86_400_000;
+      if (!job.created_at || job.created_at < cutoff) {
         return false;
       }
     }

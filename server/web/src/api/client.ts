@@ -397,6 +397,8 @@ export class ApiClient {
     if (filters.status) params.set('status', filters.status);
     if (filters.source) params.set('source', filters.source);
     if (filters.min_score !== undefined) params.set('min_score', String(filters.min_score));
+    if (filters.ingested_within_days !== undefined)
+      params.set('ingested_within_days', String(filters.ingested_within_days));
     if (filters.search) params.set('search', filters.search);
     if (filters.sort_by) params.set('sort_by', filters.sort_by);
     if (filters.order) params.set('order', filters.order);
