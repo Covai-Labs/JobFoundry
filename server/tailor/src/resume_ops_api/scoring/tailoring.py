@@ -37,7 +37,12 @@ def _cleanup_staging_dir(output_dir: Path) -> None:
 
 
 def _schedule_cleanup(loop: asyncio.AbstractEventLoop, output_dir: Path) -> None:
-    loop.run_in_executor(None, _cleanup_staging_dir, output_dir)
+    try:
+        if loop.is_closed():
+            raise RuntimeError("event loop closed")
+        loop.run_in_executor(None, _cleanup_staging_dir, output_dir)
+    except RuntimeError:
+        _cleanup_staging_dir(output_dir)
 
 
 async def _cancel_or_abandon(
