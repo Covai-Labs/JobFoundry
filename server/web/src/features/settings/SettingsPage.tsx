@@ -737,19 +737,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
     }
   };
 
-  const handleProfileSectionChange = useCallback((section: ResumeEditorTab) => {
-    setActiveTab('profile');
-    setProfileAccordionOpen(true);
-    setProfileSection(section);
-    if (typeof window !== 'undefined') {
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', 'profile');
-        url.searchParams.set('section', section);
-        window.history.pushState({}, '', url.toString());
-      } catch {}
-    }
-  }, []);
+  const handleProfileSectionChange = useCallback(
+    (section: ResumeEditorTab) => {
+      if ((section === 'form' || section === 'preview') && profileValidationErrors.length > 0) {
+        return;
+      }
+      setActiveTab('profile');
+      setProfileAccordionOpen(true);
+      setProfileSection(section);
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('tab', 'profile');
+          url.searchParams.set('section', section);
+          window.history.pushState({}, '', url.toString());
+        } catch {}
+      }
+    },
+    [profileValidationErrors.length]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

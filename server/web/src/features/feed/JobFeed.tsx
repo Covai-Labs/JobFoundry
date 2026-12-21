@@ -86,7 +86,12 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     };
   });
   const [serverDateJobs, setServerDateJobs] = useState<Job[] | null>(null);
+  const [serverDateTotal, setServerDateTotal] = useState<number>(0);
   const [loadingDateFilter, setLoadingDateFilter] = useState(false);
+  const [loadingMoreDate, setLoadingMoreDate] = useState(false);
+  const [dateRefreshTick, setDateRefreshTick] = useState(0);
+  const dateFetchSeqRef = useRef(0);
+  const DATE_PAGE_SIZE = 200;
 
   const handleIngestedDaysChange = (days: number | undefined) => {
     setFilters((f) => ({ ...f, ingestedWithinDays: days }));
@@ -110,39 +115,105 @@ export const JobFeed: React.FC<JobFeedProps> = ({
       setFilters((f) => (f.ingestedWithinDays === days ? f : { ...f, ingestedWithinDays: days }));
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 
   useEffect(() => {
     const days = filters.ingestedWithinDays;
     if (days === undefined) {
       setServerDateJobs(null);
+      setServerDateTotal(0);
       setLoadingDateFilter(false);
+      setLoadingMoreDate(false);
       return;
     }
-    let cancelled = false;
+    const seq = ++dateFetchSeqRef.current;
     setLoadingDateFilter(true);
+    setLoadingMoreDate(false);
     api
       .getJobsPage({
         ingested_within_days: days,
-        limit: 1000,
+        limit: DATE_PAGE_SIZE,
         offset: 0,
         sort_by: 'fit_score',
         order: 'desc',
       })
       .then((page) => {
-        if (!cancelled) setServerDateJobs(page.jobs);
+        if (seq !== dateFetchSeqRef.current) return;
+        setServerDateJobs(page.jobs);
+        setServerDateTotal(page.total);
       })
       .catch(() => {
-        if (!cancelled) setServerDateJobs(null);
+        if (seq !== dateFetchSeqRef.current) return;
+        setServerDateJobs(null);
+        setServerDateTotal(0);
       })
       .finally(() => {
-        if (!cancelled) setLoadingDateFilter(false);
+        if (seq === dateFetchSeqRef.current) setLoadingDateFilter(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [filters.ingestedWithinDays]);
+  }, [filters.ingestedWithinDays, dateRefreshTick]);
+
+  const handleLoadMoreDateJobs = () => {
+    const days = filters.ingestedWithinDays;
+    if (days === undefined || !serverDateJobs || loadingMoreDate) return;
+    const seq = dateFetchSeqRef.current;
+    setLoadingMoreDate(true);
+    api
+      .getJobsPage({
+        ingested_within_days: days,
+        limit: DATE_PAGE_SIZE,
+        offset: serverDateJobs.length,
+        sort_by: 'fit_score',
+        order: 'desc',
+      })
+      .then((page) => {
+        if (seq !== dateFetchSeqRef.current) return;
+        setServerDateJobs((prev) => {
+          if (!prev) return page.jobs;
+          const seen = new Set(prev.map((j) => j.id));
+          return [...prev, ...page.jobs.filter((j) => !seen.has(j.id))];
+        });
+        setServerDateTotal(page.total);
+      })
+      .finally(() => {
+        if (seq === dateFetchSeqRef.current) setLoadingMoreDate(false);
+      });
+  };
+
+  const handleRefreshAll = () => {
+    setDateRefreshTick((t) => t + 1);
+    onRefreshJobs?.();
+  };
+
+  const handleDateAwareStatusChange = async (jobId: string, newStatus: JobStatus) => {
+    if (serverDateJobs) {
+      setServerDateJobs((prev) =>
+        prev ? prev.map((j) => (j.id === jobId ? { ...j, status: newStatus } : j)) : prev
+      );
+    }
+    if (onStatusChange) {
+      await onStatusChange(jobId, newStatus);
+    }
+  };
+
+  const handleDateAwareJobUpdated = (updatedJob: Job) => {
+    if (serverDateJobs) {
+      setServerDateJobs((prev) =>
+        prev ? prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)) : prev
+      );
+    }
+    onJobUpdated?.(updatedJob);
+  };
+
+  const handleDateAwareJobDeleted = (jobId: string) => {
+    if (serverDateJobs) {
+      setServerDateJobs((prev) => (prev ? prev.filter((j) => j.id !== jobId) : prev));
+      setServerDateTotal((t) => Math.max(0, t - 1));
+    }
+    onJobDeleted?.(jobId);
+  };
 
   const [sortOption, setSortOption] = useState<SortOption>('score_desc');
   const [viewMode, setViewMode] = useState<'split' | 'grid'>(() => {
@@ -183,8 +254,12 @@ export const JobFeed: React.FC<JobFeedProps> = ({
     localStorage.setItem('jf_feed_view_mode', mode);
   };
 
-  const activeJobs =
-    filters.ingestedWithinDays !== undefined && serverDateJobs !== null ? serverDateJobs : jobs;
+  const isUsingDateSnapshot = filters.ingestedWithinDays !== undefined && serverDateJobs !== null;
+  const activeJobs = isUsingDateSnapshot ? serverDateJobs : jobs;
+  const effectiveHasMore = isUsingDateSnapshot ? serverDateJobs.length < serverDateTotal : hasMore;
+  const effectiveLoadingMore = isUsingDateSnapshot ? loadingMoreDate : loadingMore;
+  const effectiveOnLoadMore = isUsingDateSnapshot ? handleLoadMoreDateJobs : onLoadMore;
+  const effectiveLoadedCount = isUsingDateSnapshot ? serverDateJobs.length : jobs.length;
 
   const availableSources = useMemo(() => {
     return Array.from(new Set(activeJobs.map((j) => j.source))).filter(Boolean);
@@ -512,6 +587,7 @@ export const JobFeed: React.FC<JobFeedProps> = ({
 
   const knownTotal =
     typeof totalJobs === 'number' && totalJobs >= jobs.length ? totalJobs : jobs.length;
+  const effectiveKnownTotal = isUsingDateSnapshot ? serverDateTotal : knownTotal;
 
   const activeJob = useMemo(() => {
     return (
@@ -560,7 +636,8 @@ export const JobFeed: React.FC<JobFeedProps> = ({
                 />
               </div>
             ))}
-            {(sortedAndFilteredJobs.length > renderLimit || (hasMore && onLoadMore)) && (
+            {(sortedAndFilteredJobs.length > renderLimit ||
+              (effectiveHasMore && effectiveOnLoadMore)) && (
               <div
                 style={{
                   padding: '0.75rem',
@@ -580,17 +657,17 @@ export const JobFeed: React.FC<JobFeedProps> = ({
                     Show more ({sortedAndFilteredJobs.length - renderLimit} remaining in view)
                   </button>
                 )}
-                {hasMore && onLoadMore && (
+                {effectiveHasMore && effectiveOnLoadMore && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={onLoadMore}
-                    disabled={loadingMore}
+                    onClick={effectiveOnLoadMore}
+                    disabled={effectiveLoadingMore}
                     style={{ width: '100%' }}
                   >
-                    {loadingMore
+                    {effectiveLoadingMore
                       ? 'Loading more jobs…'
-                      : `Load more from server (${knownTotal - jobs.length} remaining)`}
+                      : `Load more from server (${effectiveKnownTotal - effectiveLoadedCount} remaining)`}
                   </button>
                 )}
               </div>
@@ -602,13 +679,9 @@ export const JobFeed: React.FC<JobFeedProps> = ({
         <JobWorkbench
           job={activeJob}
           threshold={threshold}
-          onStatusChange={onStatusChange || (() => {})}
-          onJobUpdated={(updated) => {
-            if (onJobUpdated) onJobUpdated(updated);
-          }}
-          onDeleteJob={(deletedId) => {
-            if (onJobDeleted) onJobDeleted(deletedId);
-          }}
+          onStatusChange={handleDateAwareStatusChange}
+          onJobUpdated={handleDateAwareJobUpdated}
+          onDeleteJob={handleDateAwareJobDeleted}
         />
       </div>
     );
@@ -622,12 +695,13 @@ export const JobFeed: React.FC<JobFeedProps> = ({
               job={job}
               threshold={threshold}
               onSelect={onSelectJob}
-              onTailored={onJobUpdated}
-              onStatusChange={onStatusChange}
+              onTailored={handleDateAwareJobUpdated}
+              onStatusChange={handleDateAwareStatusChange}
             />
           ))}
         </div>
-        {(sortedAndFilteredJobs.length > renderLimit || (hasMore && onLoadMore)) && (
+        {(sortedAndFilteredJobs.length > renderLimit ||
+          (effectiveHasMore && effectiveOnLoadMore)) && (
           <div
             style={{
               marginTop: '1rem',
@@ -646,16 +720,16 @@ export const JobFeed: React.FC<JobFeedProps> = ({
                 Show more ({sortedAndFilteredJobs.length - renderLimit} remaining in view)
               </button>
             )}
-            {hasMore && onLoadMore && (
+            {effectiveHasMore && effectiveOnLoadMore && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={onLoadMore}
-                disabled={loadingMore}
+                onClick={effectiveOnLoadMore}
+                disabled={effectiveLoadingMore}
               >
-                {loadingMore
+                {effectiveLoadingMore
                   ? 'Loading more jobs…'
-                  : `Load more from server (${knownTotal - jobs.length} remaining)`}
+                  : `Load more from server (${effectiveKnownTotal - effectiveLoadedCount} remaining)`}
               </button>
             )}
           </div>
@@ -674,7 +748,7 @@ export const JobFeed: React.FC<JobFeedProps> = ({
         scanState={scanState}
         bannerDismissed={bannerDismissed}
         onDismiss={dismissBanner}
-        onRefreshFeed={onRefreshJobs}
+        onRefreshFeed={handleRefreshAll}
       />
 
       {/* Filters and Sorting Bar */}

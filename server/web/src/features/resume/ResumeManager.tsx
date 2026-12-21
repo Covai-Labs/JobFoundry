@@ -739,17 +739,30 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
     onSectionChange?.('form');
   }, [validationErrors.length, onSectionChange]);
 
+  const lastActiveSectionRef = useRef<ResumeEditorTab | undefined>(activeSection);
+
   useEffect(() => {
-    if (!activeSection || activeSection === editorMode) return;
+    if (!activeSection || activeSection === lastActiveSectionRef.current) return;
+    lastActiveSectionRef.current = activeSection;
+    if (activeSection === editorMode) return;
     if (activeSection === 'form') {
-      handleSwitchToForm();
+      if (validationErrors.length > 0) {
+        setError(
+          'Cannot switch to form editor while JSON has syntax or schema errors. Please resolve them first.'
+        );
+        onSectionChange?.(editorMode);
+        return;
+      }
+      setError(null);
+      setEditorMode('form');
     } else if (activeSection === 'preview' && validationErrors.length > 0) {
       setError('Resolve schema validation errors to preview themes.');
+      onSectionChange?.(editorMode);
     } else {
       setError(null);
       setEditorMode(activeSection);
     }
-  }, [activeSection, editorMode, validationErrors.length, handleSwitchToForm]);
+  }, [activeSection, editorMode, validationErrors.length, onSectionChange]);
 
   const handleSave = async (asNew: boolean = false) => {
     const isValid = validateJson(jsonText);
@@ -1258,6 +1271,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
                       type="button"
                       onClick={() => {
                         setEditorMode('preview');
+                        onSectionChange?.('preview');
                       }}
                       disabled={validationErrors.length > 0}
                       className="btn btn-secondary btn-sm"
@@ -1704,6 +1718,7 @@ export const ResumeManager: React.FC<ResumeManagerProps> = ({
               type="button"
               onClick={() => {
                 setEditorMode('overview');
+                onSectionChange?.('overview');
               }}
               className="btn btn-secondary btn-xs"
               style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
