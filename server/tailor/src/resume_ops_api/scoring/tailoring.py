@@ -36,6 +36,38 @@ def _cleanup_staging_dir(output_dir: Path) -> None:
     shutil.rmtree(output_dir, ignore_errors=True)
 
 
+def _schedule_cleanup(loop: asyncio.AbstractEventLoop, output_dir: Path) -> None:
+    loop.run_in_executor(None, _cleanup_staging_dir, output_dir)
+
+
+async def _cancel_or_abandon(
+    run_task: asyncio.Task[Any],
+    output_dir: Path,
+    grace_seconds: float,
+    *,
+    user_id: str,
+    job_id: str,
+) -> bool:
+    """Cancel `run_task` and wait briefly; return True if abandoned."""
+    run_task.cancel()
+    _, pending = await asyncio.wait({run_task}, timeout=grace_seconds)
+    if not pending:
+        return False
+    logger.warning(
+        "Tailoring task for user=%s job=%s did not stop within %.1fs "
+        "after cancellation; abandoning task to prevent worker deadlock.",
+        user_id,
+        job_id,
+        grace_seconds,
+    )
+    loop = asyncio.get_running_loop()
+    run_task.add_done_callback(_discard_task_result)
+    run_task.add_done_callback(
+        lambda _task, path=output_dir, event_loop=loop: _schedule_cleanup(event_loop, path)
+    )
+    return True
+
+
 class ScoringTailor:
     def __init__(
         self,
@@ -68,6 +100,7 @@ class ScoringTailor:
 
         # Stage the renderer's files alongside their destination for atomic renames.
         output_dir = Path(await asyncio.to_thread(mkdtemp, dir=job_dir))
+        run_task: asyncio.Task[Any] | None = None
         abandoned = False
         try:
             with trace_context(
@@ -81,23 +114,13 @@ class ScoringTailor:
                 )
                 done, _ = await asyncio.wait({run_task}, timeout=effective_timeout)
                 if not done:
-                    run_task.cancel()
-                    _, pending = await asyncio.wait(
-                        {run_task}, timeout=self.cancel_grace_seconds
+                    abandoned = await _cancel_or_abandon(
+                        run_task,
+                        output_dir,
+                        self.cancel_grace_seconds,
+                        user_id=user_id,
+                        job_id=job_id,
                     )
-                    if pending:
-                        abandoned = True
-                        logger.warning(
-                            "Tailoring task for user=%s job=%s did not stop within %.1fs "
-                            "after timeout; abandoning task to prevent worker deadlock.",
-                            user_id,
-                            job_id,
-                            self.cancel_grace_seconds,
-                        )
-                        run_task.add_done_callback(_discard_task_result)
-                        run_task.add_done_callback(
-                            lambda _task, path=output_dir: _cleanup_staging_dir(path)
-                        )
                     raise TimeoutError(
                         f"Automated tailoring exceeded {effective_timeout:g} seconds."
                     )
@@ -114,17 +137,14 @@ class ScoringTailor:
                 await asyncio.gather(publish, return_exceptions=True)
                 raise
         except asyncio.CancelledError:
-            if "run_task" in locals() and not run_task.done():
-                run_task.cancel()
-                _, pending = await asyncio.wait(
-                    {run_task}, timeout=self.cancel_grace_seconds
+            if run_task is not None and not run_task.done():
+                abandoned = await _cancel_or_abandon(
+                    run_task,
+                    output_dir,
+                    self.cancel_grace_seconds,
+                    user_id=user_id,
+                    job_id=job_id,
                 )
-                if pending:
-                    abandoned = True
-                    run_task.add_done_callback(_discard_task_result)
-                    run_task.add_done_callback(
-                        lambda _task, path=output_dir: _cleanup_staging_dir(path)
-                    )
             raise
         finally:
             if not abandoned:

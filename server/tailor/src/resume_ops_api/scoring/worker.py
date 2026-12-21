@@ -296,6 +296,49 @@ async def process_unscored_user_jobs(
     }
 
 
+async def _tailor_legacy_job(
+    store: JobStore,
+    tailor: ScoringTailor,
+    *,
+    job_id: str,
+    description: str,
+    master_resume: dict[str, Any],
+    trace_config: Any,
+) -> tuple[dict[str, Any], bool]:
+    page_mode = await store.run(store.get_effective_setting, "tailor_page_mode", "single")
+    tailor_resume = _with_page_mode(master_resume, page_mode)
+    try:
+        await tailor.tailor(
+            TailorRequest(
+                resume=tailor_resume,
+                job_description=description,
+                theme="jsonresume-theme-folio",
+                trace_config=trace_config,
+            ),
+            user_id="legacy-admin",
+            job_id=job_id,
+        )
+        updated_job = await store.run(
+            store.update_job_tailoring,
+            job_id=job_id,
+            tailored_resume_id=f"tailored-{job_id}-{uuid.uuid4().hex[:8]}",
+        )
+        return updated_job, True
+    except Exception as te:
+        logger.error(
+            "Tailoring failed for job %s: %s",
+            job_id,
+            _log_safe(te, limit=300),
+        )
+        updated_job = await store.run(
+            store.update_job_tailoring,
+            job_id=job_id,
+            tailored_resume_id="",
+            status="tailor_failed",
+        )
+        return updated_job, False
+
+
 async def process_pending_tailoring(
     store: JobStore,
     tailor: ScoringTailor,
@@ -324,6 +367,20 @@ async def process_pending_tailoring(
             job_id = item["job_id"]
             resume = item.get("master_resume") or default_master_resume
             if not resume:
+                logger.warning(
+                    "Skipping tailoring for user_job %s (user %s): no active resume available",
+                    user_job_id,
+                    user_id,
+                )
+                failed_uj = await store.run(
+                    store.update_user_job_tailoring,
+                    user_job_id=user_job_id,
+                    tailored_resume_id="",
+                    status="tailor_failed",
+                )
+                processed += 1
+                failed += 1
+                jobs.append(failed_uj)
                 continue
             description = (
                 _clean_description_from_fit_notes(item.get("fit_notes"))
@@ -365,38 +422,18 @@ async def process_pending_tailoring(
             or job.get("description")
             or ""
         )
-        page_mode = await store.run(store.get_effective_setting, "tailor_page_mode", "single")
-        tailor_resume = _with_page_mode(default_master_resume, page_mode)
+        updated_job, did_tailor = await _tailor_legacy_job(
+            store,
+            tailor,
+            job_id=job_id,
+            description=description,
+            master_resume=default_master_resume,
+            trace_config=trace_config,
+        )
         processed += 1
-        try:
-            await tailor.tailor(
-                TailorRequest(
-                    resume=tailor_resume,
-                    job_description=description,
-                    theme="jsonresume-theme-folio",
-                    trace_config=trace_config,
-                ),
-                user_id="legacy-admin",
-                job_id=job_id,
-            )
-            updated_job = await store.run(
-                store.update_job_tailoring,
-                job_id=job_id,
-                tailored_resume_id=f"tailored-{job_id}-{uuid.uuid4().hex[:8]}",
-            )
+        if did_tailor:
             tailored += 1
-        except Exception as te:
-            logger.error(
-                "Tailoring failed for job %s: %s",
-                job_id,
-                _log_safe(te, limit=300),
-            )
-            updated_job = await store.run(
-                store.update_job_tailoring,
-                job_id=job_id,
-                tailored_resume_id="",
-                status="tailor_failed",
-            )
+        else:
             failed += 1
         jobs.append(updated_job)
 
@@ -503,37 +540,16 @@ async def process_unscored_jobs(
 
                 # Tailor qualifying results inline when explicitly requested.
                 if tailor:
-                    page_mode = await store.run(store.get_effective_setting, "tailor_page_mode", "single")
-                    tailor_resume = _with_page_mode(master_resume, page_mode)
-                    try:
-                        await tailor.tailor(
-                            TailorRequest(
-                                resume=tailor_resume,
-                                job_description=job.get("description") or "",
-                                theme="jsonresume-theme-folio",
-                                trace_config=trace_config,
-                            ),
-                            user_id="legacy-admin",
-                            job_id=job_id,
-                        )
-                        updated_job = await store.run(
-                            store.update_job_tailoring,
-                            job_id=job_id,
-                            tailored_resume_id=f"tailored-{job_id}-{uuid.uuid4().hex[:8]}",
-                        )
+                    updated_job, did_tailor = await _tailor_legacy_job(
+                        store,
+                        tailor,
+                        job_id=job_id,
+                        description=job.get("description") or "",
+                        master_resume=master_resume,
+                        trace_config=trace_config,
+                    )
+                    if did_tailor:
                         tailored += 1
-                    except Exception as te:
-                        logger.error(
-                            "Tailoring failed for job %s: %s",
-                            job_id,
-                            _log_safe(te, limit=300),
-                        )
-                        updated_job = await store.run(
-                            store.update_job_tailoring,
-                            job_id=job_id,
-                            tailored_resume_id="",
-                            status="tailor_failed",
-                        )
                 elif updated_job.get("status") == "tailoring":
                     queued_for_tailoring += 1
             else:

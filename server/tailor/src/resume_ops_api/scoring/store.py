@@ -176,6 +176,21 @@ class JobStore:
         self.conn.commit()
         return reset_count
 
+    @staticmethod
+    def _hydrate_user_job_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+        result = []
+        for row in rows:
+            d = dict(row)
+            if d.get("resume_json"):
+                try:
+                    d["master_resume"] = json.loads(d["resume_json"])
+                except Exception:
+                    d["master_resume"] = None
+            else:
+                d["master_resume"] = None
+            result.append(d)
+        return result
+
     def get_unscored_user_jobs(
         self,
         limit: int = 50,
@@ -220,19 +235,7 @@ class JobStore:
             """,
             (max_attempts, limit),
         )
-        rows = cursor.fetchall()
-        result = []
-        for row in rows:
-            d = dict(row)
-            if d.get("resume_json"):
-                try:
-                    d["master_resume"] = json.loads(d["resume_json"])
-                except Exception:
-                    d["master_resume"] = None
-            else:
-                d["master_resume"] = None
-            result.append(d)
-        return result
+        return self._hydrate_user_job_rows(cursor.fetchall())
 
     def get_pending_tailor_user_jobs(
         self, limit: int = 50, max_attempts: int = 5
@@ -267,19 +270,7 @@ class JobStore:
             """,
             (max_attempts, limit),
         )
-        rows = cursor.fetchall()
-        result = []
-        for row in rows:
-            d = dict(row)
-            if d.get("resume_json"):
-                try:
-                    d["master_resume"] = json.loads(d["resume_json"])
-                except Exception:
-                    d["master_resume"] = None
-            else:
-                d["master_resume"] = None
-            result.append(d)
-        return result
+        return self._hydrate_user_job_rows(cursor.fetchall())
 
     def mark_user_job_failed(self, user_job_id: str, error_message: str) -> dict[str, Any]:
         now = int(time.time() * 1000)
