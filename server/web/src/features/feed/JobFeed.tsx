@@ -177,6 +177,9 @@ export const JobFeed: React.FC<JobFeedProps> = ({
         });
         setServerDateTotal(page.total);
       })
+      .catch(() => {
+        // Keep currently loaded filtered rows if loading the next page fails.
+      })
       .finally(() => {
         if (seq === dateFetchSeqRef.current) setLoadingMoreDate(false);
       });
