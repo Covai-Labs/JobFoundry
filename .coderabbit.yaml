@@ -5,6 +5,20 @@
 # HTML/JSON). They are committed for reference, but reviewing them costs
 # tokens and produces no useful findings.
 reviews:
+  auto_review:
+    enabled: true
+    ignore_usernames:
+      - 'renovate[bot]'
+      - 'dependabot[bot]'
+      - 'release-please[bot]'
+      - 'github-actions[bot]'
+    # Release Please opens PRs using a PAT (human username), so filter by its
+    # labels and title pattern as well.
+    labels:
+      - '!autorelease: pending'
+      - '!autorelease: tagged'
+    ignore_title_keywords:
+      - 'chore(main): release'
   path_filters:
     - '!graphify-out/**'
     - '!extension/src/background/vendored/**'

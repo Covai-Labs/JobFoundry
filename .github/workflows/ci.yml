@@ -22,8 +22,27 @@ permissions:
   contents: read
 
 jobs:
+  # Pause CI on [bot] PRs and Release Please PRs (which open under a PAT user,
+  # so match their branch prefix too) until a reviewer approves the
+  # `bot-pr-approval` GitHub Environment. Human PRs and pushes skip this gate.
+  bot-gate:
+    name: Bot PR approval gate
+    if: >-
+      github.event_name == 'pull_request' &&
+      (
+        endsWith(github.event.pull_request.user.login, '[bot]') ||
+        startsWith(github.event.pull_request.head.ref, 'release-please--')
+      )
+    runs-on: ubuntu-latest
+    environment: bot-pr-approval
+    steps:
+      - name: Approved
+        run: echo "Approved bot or release-please PR #${{ github.event.pull_request.number }}"
+
   node:
     name: Node lint + test
+    needs: [bot-gate]
+    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -44,6 +63,8 @@ jobs:
 
   extension:
     name: Extension test, build & lint
+    needs: [bot-gate]
+    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -61,6 +82,8 @@ jobs:
 
   python:
     name: Python scorer tests
+    needs: [bot-gate]
+    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -90,6 +113,8 @@ jobs:
 
   tailor:
     name: Resume tailor tests
+    needs: [bot-gate]
+    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -106,6 +131,8 @@ jobs:
 
   docker:
     name: Container image build (no push)
+    needs: [bot-gate]
+    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
