@@ -43,7 +43,7 @@ jobs:
   node:
     name: Node lint + test
     needs: [bot-gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check bot approval gate
@@ -70,7 +70,7 @@ jobs:
   extension:
     name: Extension test, build & lint
     needs: [bot-gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check bot approval gate
@@ -94,7 +94,7 @@ jobs:
   python:
     name: Python scorer tests
     needs: [bot-gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -131,7 +131,7 @@ jobs:
   tailor:
     name: Resume tailor tests
     needs: [bot-gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -155,7 +155,7 @@ jobs:
   docker:
     name: Container image build (no push)
     needs: [bot-gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check bot approval gate
