@@ -42,9 +42,14 @@ jobs:
   node:
     name: Node lint + test
     needs: [bot-gate]
-    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Check bot approval gate
+        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -64,9 +69,14 @@ jobs:
   extension:
     name: Extension test, build & lint
     needs: [bot-gate]
-    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Check bot approval gate
+        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -83,12 +93,18 @@ jobs:
   python:
     name: Python scorer tests
     needs: [bot-gate]
-    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: server/tailor
     steps:
+      - name: Check bot approval gate
+        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Pinned because the step below recompiles packaging/python and compares
       # the result byte-for-byte: a different resolver would fail the check on
@@ -114,7 +130,7 @@ jobs:
   tailor:
     name: Resume tailor tests
     needs: [bot-gate]
-    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -122,6 +138,12 @@ jobs:
     env:
       DEFAULT_MODEL: test-model
     steps:
+      - name: Check bot approval gate
+        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --python 3.14 --locked --dev --no-build --no-install-project
@@ -132,9 +154,14 @@ jobs:
   docker:
     name: Container image build (no push)
     needs: [bot-gate]
-    if: ${{ !cancelled() && (needs.bot-gate.result == 'success' || needs.bot-gate.result == 'skipped') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Check bot approval gate
+        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
