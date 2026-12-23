@@ -4,6 +4,25 @@ JobFoundry follows [Semantic Versioning](https://semver.org/). The current
 version lives in [`VERSION`](VERSION). This file records user-visible changes
 per release; the full commit history is in git.
 
+## [0.17.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **apply:** confirm application submission and update job tracker ([#322](https://github.com/Covai-Labs/JobFoundry/issues/322)) ([0316531](https://github.com/Covai-Labs/JobFoundry/commit/0316531e075804cff5c72401b4697a6c90ca49b3))
+* **apply:** review screening answers and reuse verified résumé highlights ([#321](https://github.com/Covai-Labs/JobFoundry/issues/321)) ([239c2b4](https://github.com/Covai-Labs/JobFoundry/commit/239c2b4eec7332c101acf18d92cabfdefaa24cf9))
+* **extension:** preview and fill approved application fields in the active tab ([#320](https://github.com/Covai-Labs/JobFoundry/issues/320)) ([fce78ce](https://github.com/Covai-Labs/JobFoundry/commit/fce78ce652394c2219df82dce5a3b706c53bf119))
+* **extension:** reuse career-ops Apply helpers for on-demand form inspection ([#317](https://github.com/Covai-Labs/JobFoundry/issues/317)) ([e4b1313](https://github.com/Covai-Labs/JobFoundry/commit/e4b1313b4adc11b457e74b8f0185729ccc9212fe))
+* **extension:** review applications in the current tab from the popup or sidebar ([#318](https://github.com/Covai-Labs/JobFoundry/issues/318)) ([7d69b29](https://github.com/Covai-Labs/JobFoundry/commit/7d69b296d0e112acdc573d50dec40b5a8c440474))
+* **spray:** add LinkedIn, Indeed, IIMJobs, and Hirist portal coverage ([#325](https://github.com/Covai-Labs/JobFoundry/issues/325)) ([d90fd87](https://github.com/Covai-Labs/JobFoundry/commit/d90fd87c3adf6abba235dfe8b0fabf6f5c181ae7))
+* **ui:** add feed ingested-date filter and settings profile accordion with URLs ([#327](https://github.com/Covai-Labs/JobFoundry/issues/327)) ([c5f9193](https://github.com/Covai-Labs/JobFoundry/commit/c5f91938ad7aebe60e2af31d45739201c2dec911))
+
+
+### Bug Fixes
+
+* **ci:** pass MSIX file to Store publisher ([#307](https://github.com/Covai-Labs/JobFoundry/issues/307)) ([607184c](https://github.com/Covai-Labs/JobFoundry/commit/607184cd2dd7a8302c904d96e3bb02e71396e314))
+* **worker:** decouple scoring and tailoring loops with hard timeout ([#328](https://github.com/Covai-Labs/JobFoundry/issues/328)) ([a6c5d1f](https://github.com/Covai-Labs/JobFoundry/commit/a6c5d1fb49c78dc2a2e7350e55463af7f1477b16))
+
 ## [0.16.0](https://github.com/Covai-Labs/JobFoundry/compare/v0.15.3...v0.16.0) (2026-12-13)
 
 
