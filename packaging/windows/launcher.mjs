@@ -254,7 +254,7 @@ startService(
       APP_SRC,
       'node-tools',
       'node_modules',
-      '@deadrat',
+      '@covai',
       'cvnt',
       'bin',
       'cvnt.js'

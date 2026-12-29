@@ -525,7 +525,7 @@ class TestResumeRenderer:
         if bundled_node:
             binary_name = "node.exe"
             binary = r"C:\Program Files\WindowsApps\JobFoundry\usr\lib\node\node.exe"
-            cvnt_js = r"C:\Program Files\WindowsApps\JobFoundry\app\node_modules\@deadrat\cvnt\bin\cvnt.js"
+            cvnt_js = r"C:\Program Files\WindowsApps\JobFoundry\app\node_modules\@covai\cvnt\bin\cvnt.js"
             monkeypatch.setenv("JOBFOUNDRY_CVNT_JS", cvnt_js)
             command = (binary, cvnt_js)
         else:
