@@ -18,8 +18,8 @@
     "jsonresume-theme-jake-technical": "0.2.3",
     "jsonresume-theme-ledger-professional": "0.2.3",
     "jsonresume-theme-pro": "0.2.0",
-    "jsonresume-theme-stackoverflow": "3.3.0",
+    "jsonresume-theme-stackoverflow": "3.3.1",
     "jsonresume-theme-stewardship-cv": "0.2.3",
-    "puppeteer": "26.1.0"
+    "puppeteer": "26.3.0"
   }
 }
